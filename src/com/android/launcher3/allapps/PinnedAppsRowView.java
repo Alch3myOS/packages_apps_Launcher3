@@ -179,8 +179,13 @@ public class PinnedAppsRowView extends HorizontalScrollView implements FloatingH
         }
 
         List<AppInfo> pinnedApps = new ArrayList<>();
+        Set<String> seenComponents = new HashSet<>();
         for (AppInfo info : allApps) {
-            if (pinnedComponents.contains(info.componentName.flattenToString())) {
+            if (info.componentName == null || !android.os.Process.myUserHandle().equals(info.user)) {
+                continue;
+            }
+            String flattened = info.componentName.flattenToString();
+            if (pinnedComponents.contains(flattened) && seenComponents.add(flattened)) {
                 pinnedApps.add(info);
             }
         }
