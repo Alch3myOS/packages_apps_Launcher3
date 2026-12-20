@@ -212,7 +212,12 @@
             android:label="@string/recents_category_title"
             android:theme="@style/HomeSettings.Theme"
             android:exported="true"
-            android:autoRemoveFromRecents="true" />
+            android:autoRemoveFromRecents="true">
+            <intent-filter>
+                <action android:name="com.android.launcher3.action.OPEN_RECENTS_OVERLAY" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <!-- Icon Pack -->
         <activity

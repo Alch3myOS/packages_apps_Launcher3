@@ -16,7 +16,6 @@
 package com.android.quickstep.fallback;
 
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
-
 import static com.android.quickstep.GestureState.GestureEndTarget.RECENTS;
 import static com.android.quickstep.fallback.RecentsState.DEFAULT;
 import static com.android.quickstep.fallback.RecentsState.MODAL_TASK;
@@ -27,9 +26,7 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
-
 import androidx.annotation.Nullable;
-
 import com.android.launcher3.desktop.DesktopRecentsTransitionController;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
@@ -54,274 +51,294 @@ import com.android.quickstep.views.TaskView;
 import com.android.quickstep.window.RecentsWindowManager;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.GroupedTaskInfo;
-
-import kotlin.Unit;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import kotlin.Unit;
 
-public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & RecentsViewContainer
-        & StatefulContainer<RecentsState>> extends RecentsView<CONTAINER_TYPE, RecentsState>
-        implements StateListener<RecentsState> {
+public abstract class FallbackRecentsView<
+        CONTAINER_TYPE extends Context & RecentsViewContainer & StatefulContainer<RecentsState>>
+    extends RecentsView<CONTAINER_TYPE, RecentsState> implements StateListener<RecentsState> {
 
-    @Nullable
-    private Task mHomeTask;
+  @Nullable private Task mHomeTask;
 
-    public FallbackRecentsView(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        mContainer.getStateManager().addStateListener(this);
+  public FallbackRecentsView(Context context, AttributeSet attrs, int defStyleAttr) {
+    super(context, attrs, defStyleAttr);
+    mContainer.getStateManager().addStateListener(this);
+  }
+
+  @Override
+  public void init(
+      OverviewActionsView actionsView,
+      SplitSelectStateController splitController,
+      @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
+      SurfaceTransactionApplier surfaceTransactionApplier,
+      @Nullable ViewGroup emptyRecentsMessageView,
+      MemInfoView memInfoView) {
+    super.init(
+        actionsView,
+        splitController,
+        desktopRecentsTransitionController,
+        surfaceTransactionApplier,
+        emptyRecentsMessageView,
+        memInfoView);
+    if (mContainer instanceof RecentsWindowManager) {
+      // These will be set during the state transition to DEFAULT
+      return;
+    }
+    setOverviewStateEnabled(true);
+    setOverlayEnabled(true);
+  }
+
+  @Override
+  protected boolean canStartHomeSafely() {
+    return mContainer.canStartHomeSafely();
+  }
+
+  @Override
+  public StateManager<RecentsState, ?> getStateManager() {
+    return mContainer.getStateManager();
+  }
+
+  /**
+   * When starting gesture interaction from home, we add a temporary invisible tile corresponding to
+   * the home task. This allows us to handle quick-switch similarly to a quick-switching from a
+   * foreground task.
+   */
+  public void onGestureAnimationStartOnHome(GroupedTaskInfo homeTaskInfo) {
+    // TODO(b/195607777) General fallback love, but this might be correct
+    //  Home task should be defined as the front-most task info I think?
+    if (homeTaskInfo != null) {
+      mHomeTask = Task.from(homeTaskInfo.getTaskInfo1());
+    }
+    onGestureAnimationStart(homeTaskInfo);
+  }
+
+  /**
+   * When the gesture ends and we're going to recents view, we also remove the temporary invisible
+   * tile added for the home task. This also pushes the remaining tiles back to the center.
+   */
+  @Override
+  public void onPrepareGestureEndAnimation(
+      AnimatorSet animatorSet,
+      GestureState.GestureEndTarget endTarget,
+      RemoteTargetHandle[] remoteTargetHandles,
+      boolean isHandlingAtomicEvent) {
+    super.onPrepareGestureEndAnimation(
+        animatorSet, endTarget, remoteTargetHandles, isHandlingAtomicEvent);
+    if (mHomeTask != null && endTarget == RECENTS) {
+      TaskView homeTaskView = getTaskViewByTaskId(mHomeTask.key.id);
+      if (homeTaskView != null) {
+        RecentsDismissUtils.SpringSet dismissSpringSet =
+            mDismissUtils.createTaskDismissSpringAnimation(
+                homeTaskView, false /* removeTask */, false /* isSplitSelection */);
+        if (dismissSpringSet != null) {
+          dismissSpringSet.addEndListener(
+              () -> {
+                setCurrentTask(-1);
+                return Unit.INSTANCE;
+              });
+          mDismissUtils.play(animatorSet, dismissSpringSet);
+        }
+      }
+    }
+  }
+
+  @Override
+  public void onGestureAnimationEnd() {
+    if (mCurrentGestureEndTarget == GestureState.GestureEndTarget.HOME) {
+      // Clean-up logic that occurs when recents is no longer in use/visible.
+      reset();
+    }
+    super.onGestureAnimationEnd();
+  }
+
+  @Override
+  public void setCurrentTask(int runningTaskViewId) {
+    super.setCurrentTask(runningTaskViewId);
+    int[] runningTaskIds = getTaskIdsForRunningTaskView();
+    if (mHomeTask != null
+        && Arrays.stream(runningTaskIds).noneMatch(taskId -> taskId == mHomeTask.key.id)) {
+      mHomeTask = null;
+      setRunningTaskHidden(false);
+    }
+  }
+
+  @Nullable
+  @Override
+  protected TaskView getHomeTaskView() {
+    return mHomeTask != null ? getTaskViewByTaskId(mHomeTask.key.id) : null;
+  }
+
+  @Override
+  protected boolean shouldAvoidAddingStubTaskView(GroupedTaskInfo groupedTaskInfo) {
+    if (!groupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_FULLSCREEN)) {
+      // can't be in split screen w/ home task
+      return super.shouldAvoidAddingStubTaskView(groupedTaskInfo);
     }
 
-    @Override
-    public void init(OverviewActionsView actionsView, SplitSelectStateController splitController,
-            @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
-            SurfaceTransactionApplier surfaceTransactionApplier,
-            @Nullable ViewGroup emptyRecentsMessageView,
-            MemInfoView memInfoView) {
-        super.init(actionsView, splitController, desktopRecentsTransitionController,
-                surfaceTransactionApplier, emptyRecentsMessageView, memInfoView);
-        if (mContainer instanceof RecentsWindowManager) {
-            // These will be set during the state transition to DEFAULT
-            return;
+    if (mHomeTask != null
+        && groupedTaskInfo.containsTask(mHomeTask.key.id)
+        && !hasTaskViews()
+        && mLoadPlanEverApplied) {
+      // Do not add a stub task if we are running over home with empty recents, so that we
+      // show the empty recents message instead of showing a stub task and later removing it.
+      // Ignore empty task signal if [applyLoadPlan] has never run.
+      return true;
+    }
+    return super.shouldAvoidAddingStubTaskView(groupedTaskInfo);
+  }
+
+  @Override
+  protected void applyLoadPlan(List<GroupTask> taskGroups, int taskListChangeId) {
+    // When quick-switching on 3p-launcher, we add a "stub" tile corresponding to Launcher
+    // as well. This tile is never shown as we have setCurrentTaskHidden, but allows use to
+    // track the index of the next task appropriately, as if we are switching on any other app.
+    // TODO(b/195607777) Confirm home task info is front-most task and not mixed in with others
+    int[] runningTaskIds = getTaskIdsForRunningTaskView();
+    if (mHomeTask != null
+        && Arrays.stream(runningTaskIds).allMatch(taskId -> taskId == mHomeTask.key.id)
+        && !taskGroups.isEmpty()) {
+      // Check if the task list has running task
+      boolean found = false;
+      for (GroupTask group : taskGroups) {
+        if (Arrays.stream(runningTaskIds).allMatch(group::containsTask)) {
+          found = true;
+          break;
         }
-        setOverviewStateEnabled(true);
-        setOverlayEnabled(true);
+      }
+      if (!found) {
+        ArrayList<GroupTask> newList = new ArrayList<>(taskGroups.size() + 1);
+        newList.addAll(taskGroups);
+        newList.add(new SingleTask(mHomeTask));
+        taskGroups = newList;
+      }
+    }
+    super.applyLoadPlan(taskGroups, taskListChangeId);
+  }
+
+  @Override
+  public void setRunningTaskHidden(boolean isHidden) {
+    if (mHomeTask != null) {
+      // Always keep the home task hidden
+      isHidden = true;
+    }
+    super.setRunningTaskHidden(isHidden);
+  }
+
+  @Override
+  public void setModalStateEnabled(int taskId, boolean animate) {
+    if (taskId != INVALID_TASK_ID) {
+      setSelectedTask(taskId);
+      mContainer.getStateManager().goToState(RecentsState.MODAL_TASK, animate);
+    } else {
+      if (mContainer.isInState(RecentsState.MODAL_TASK)) {
+        mContainer.getStateManager().goToState(DEFAULT, animate);
+      }
+    }
+  }
+
+  @Override
+  public void initiateSplitSelect(
+      TaskContainer taskContainer,
+      @SplitConfigurationOptions.StagePosition int stagePosition,
+      StatsLogManager.EventEnum splitEvent) {
+    super.initiateSplitSelect(taskContainer, stagePosition, splitEvent);
+    mContainer.getStateManager().goToState(OVERVIEW_SPLIT_SELECT);
+  }
+
+  @Override
+  public void onStateTransitionStart(RecentsState toState) {
+    // Alch3myOS: keep fallback Recents telemetry scoped to overview lifecycles.
+    if (toState == DEFAULT) {
+      setAlch3myRecentsOverlayActive(true);
+    } else {
+      prepareAlch3myRecentsOverlayExit();
+    }
+    setOverviewStateEnabled(toState.isRecentsViewVisible());
+    if (toState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile())) {
+      setOverviewGridEnabled(true);
+    }
+    setOverviewFullscreenEnabled(toState.isFullScreen());
+    if (toState == MODAL_TASK) {
+      setOverviewSelectEnabled(true);
+    } else {
+      resetModalVisuals();
     }
 
-    @Override
-    protected boolean canStartHomeSafely() {
-        return mContainer.canStartHomeSafely();
+    resetShareUIState();
+
+    // Set border state changes to avoid showing border during state transitions
+    if (!toState.isRecentsViewVisible()
+        || toState == MODAL_TASK
+        || toState == OVERVIEW_SPLIT_SELECT) {
+      setTaskBorderEnabled(false);
     }
 
-    @Override
-    public StateManager<RecentsState, ?> getStateManager() {
-        return mContainer.getStateManager();
+    setFreezeViewVisibility(true);
+  }
+
+  @Override
+  public void onStateTransitionComplete(RecentsState finalState) {
+    // Alch3myOS: stop fallback overlay polling when Recents is no longer visible.
+    setAlch3myRecentsOverlayActive(finalState == DEFAULT);
+    mUtils.onStateTransitionComplete(finalState);
+    DesktopVisibilityController.INSTANCE
+        .get(mContainer)
+        .onLauncherStateChanged(mContainer.getDisplayId(), finalState);
+    if (!finalState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile())
+        && !isAlch3myRecentsOverlayActive()) {
+      setOverviewGridEnabled(false);
+    }
+    if (!finalState.isRecentsViewVisible()) {
+      // Clean-up logic that occurs when recents is no longer in use/visible.
+      reset();
+    }
+    boolean isOverlayEnabled = finalState == DEFAULT || finalState == MODAL_TASK;
+    setOverlayEnabled(isOverlayEnabled);
+    setFreezeViewVisibility(false);
+    if (finalState != MODAL_TASK) {
+      setOverviewSelectEnabled(false);
     }
 
-    /**
-     * When starting gesture interaction from home, we add a temporary invisible tile corresponding
-     * to the home task. This allows us to handle quick-switch similarly to a quick-switching
-     * from a foreground task.
-     */
-    public void onGestureAnimationStartOnHome(GroupedTaskInfo homeTaskInfo) {
-        // TODO(b/195607777) General fallback love, but this might be correct
-        //  Home task should be defined as the front-most task info I think?
-        if (homeTaskInfo != null) {
-            mHomeTask = Task.from(homeTaskInfo.getTaskInfo1());
-        }
-        onGestureAnimationStart(homeTaskInfo);
+    if (finalState.isRecentsViewVisible() && finalState != MODAL_TASK) {
+      setTaskBorderEnabled(true);
     }
 
-    /**
-     * When the gesture ends and we're going to recents view, we also remove the temporary
-     * invisible tile added for the home task. This also pushes the remaining tiles back
-     * to the center.
-     */
-    @Override
-    public void onPrepareGestureEndAnimation(
-            AnimatorSet animatorSet, GestureState.GestureEndTarget endTarget,
-            RemoteTargetHandle[] remoteTargetHandles, boolean isHandlingAtomicEvent) {
-        super.onPrepareGestureEndAnimation(animatorSet, endTarget, remoteTargetHandles,
-                isHandlingAtomicEvent);
-        if (mHomeTask != null && endTarget == RECENTS) {
-            TaskView homeTaskView = getTaskViewByTaskId(mHomeTask.key.id);
-            if (homeTaskView != null) {
-                RecentsDismissUtils.SpringSet dismissSpringSet =
-                        mDismissUtils.createTaskDismissSpringAnimation(homeTaskView,
-                                false /* removeTask */, false /* isSplitSelection */);
-                if (dismissSpringSet != null) {
-                    dismissSpringSet.addEndListener(() -> {
-                        setCurrentTask(-1);
-                        return Unit.INSTANCE;
-                    });
-                    mDismissUtils.play(animatorSet, dismissSpringSet);
-                }
-            }
-        }
+    if (finalState != OVERVIEW_SPLIT_SELECT) {
+      mSplitSelectStateController.resetState();
     }
+  }
 
-    @Override
-    public void onGestureAnimationEnd() {
-        if (mCurrentGestureEndTarget == GestureState.GestureEndTarget.HOME) {
-            // Clean-up logic that occurs when recents is no longer in use/visible.
-            reset();
-        }
-        super.onGestureAnimationEnd();
+  @Override
+  public void setOverviewStateEnabled(boolean enabled) {
+    super.setOverviewStateEnabled(enabled);
+    if (enabled) {
+      RecentsState state = mContainer.getStateManager().getState();
+      setDisallowScrollToClearAll(!state.hasClearAllButton());
     }
+  }
 
-    @Override
-    public void setCurrentTask(int runningTaskViewId) {
-        super.setCurrentTask(runningTaskViewId);
-        int[] runningTaskIds = getTaskIdsForRunningTaskView();
-        if (mHomeTask != null
-                && Arrays.stream(runningTaskIds).noneMatch(taskId -> taskId == mHomeTask.key.id)) {
-            mHomeTask = null;
-            setRunningTaskHidden(false);
-        }
+  @Override
+  public boolean onTouchEvent(MotionEvent ev) {
+    boolean result = super.onTouchEvent(ev);
+    // Do not let touch escape to siblings below this view.
+    return result || mContainer.getStateManager().getState().isRecentsViewVisible();
+  }
+
+  @Override
+  public void initiateSplitSelect(SplitSelectSource splitSelectSource) {
+    super.initiateSplitSelect(splitSelectSource);
+    mContainer.getStateManager().goToState(OVERVIEW_SPLIT_SELECT);
+  }
+
+  @Override
+  public boolean canLaunchFullscreenTask() {
+    // On external displays, the container is RecentsWindowManager and its state can be stale.
+    // Query `isSplitSelectionActive` directly for the current split selection status.
+    if (mContainer instanceof RecentsWindowManager) {
+      return !isSplitSelectionActive();
     }
-
-    @Nullable
-    @Override
-    protected TaskView getHomeTaskView() {
-        return mHomeTask != null ? getTaskViewByTaskId(mHomeTask.key.id) : null;
-    }
-
-    @Override
-    protected boolean shouldAvoidAddingStubTaskView(GroupedTaskInfo groupedTaskInfo) {
-        if (!groupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_FULLSCREEN)) {
-            // can't be in split screen w/ home task
-            return super.shouldAvoidAddingStubTaskView(groupedTaskInfo);
-        }
-
-        if (mHomeTask != null && groupedTaskInfo.containsTask(mHomeTask.key.id) && !hasTaskViews()
-                && mLoadPlanEverApplied) {
-            // Do not add a stub task if we are running over home with empty recents, so that we
-            // show the empty recents message instead of showing a stub task and later removing it.
-            // Ignore empty task signal if [applyLoadPlan] has never run.
-            return true;
-        }
-        return super.shouldAvoidAddingStubTaskView(groupedTaskInfo);
-    }
-
-    @Override
-    protected void applyLoadPlan(List<GroupTask> taskGroups, int taskListChangeId) {
-        // When quick-switching on 3p-launcher, we add a "stub" tile corresponding to Launcher
-        // as well. This tile is never shown as we have setCurrentTaskHidden, but allows use to
-        // track the index of the next task appropriately, as if we are switching on any other app.
-        // TODO(b/195607777) Confirm home task info is front-most task and not mixed in with others
-        int[] runningTaskIds = getTaskIdsForRunningTaskView();
-        if (mHomeTask != null
-                && Arrays.stream(runningTaskIds).allMatch(taskId -> taskId == mHomeTask.key.id)
-                && !taskGroups.isEmpty()) {
-            // Check if the task list has running task
-            boolean found = false;
-            for (GroupTask group : taskGroups) {
-                if (Arrays.stream(runningTaskIds).allMatch(group::containsTask)) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                ArrayList<GroupTask> newList = new ArrayList<>(taskGroups.size() + 1);
-                newList.addAll(taskGroups);
-                newList.add(new SingleTask(mHomeTask));
-                taskGroups = newList;
-            }
-        }
-        super.applyLoadPlan(taskGroups, taskListChangeId);
-    }
-
-    @Override
-    public void setRunningTaskHidden(boolean isHidden) {
-        if (mHomeTask != null) {
-            // Always keep the home task hidden
-            isHidden = true;
-        }
-        super.setRunningTaskHidden(isHidden);
-    }
-
-    @Override
-    public void setModalStateEnabled(int taskId, boolean animate) {
-        if (taskId != INVALID_TASK_ID) {
-            setSelectedTask(taskId);
-            mContainer.getStateManager().goToState(RecentsState.MODAL_TASK, animate);
-        } else {
-            if (mContainer.isInState(RecentsState.MODAL_TASK)) {
-                mContainer.getStateManager().goToState(DEFAULT, animate);
-            }
-        }
-    }
-
-    @Override
-    public void initiateSplitSelect(TaskContainer taskContainer,
-            @SplitConfigurationOptions.StagePosition int stagePosition,
-            StatsLogManager.EventEnum splitEvent) {
-        super.initiateSplitSelect(taskContainer, stagePosition, splitEvent);
-        mContainer.getStateManager().goToState(OVERVIEW_SPLIT_SELECT);
-    }
-
-    @Override
-    public void onStateTransitionStart(RecentsState toState) {
-        setOverviewStateEnabled(toState.isRecentsViewVisible());
-        if (toState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile())) {
-            setOverviewGridEnabled(true);
-        }
-        setOverviewFullscreenEnabled(toState.isFullScreen());
-        if (toState == MODAL_TASK) {
-            setOverviewSelectEnabled(true);
-        } else {
-            resetModalVisuals();
-        }
-
-        resetShareUIState();
-
-        // Set border state changes to avoid showing border during state transitions
-        if (!toState.isRecentsViewVisible() || toState == MODAL_TASK
-                || toState == OVERVIEW_SPLIT_SELECT) {
-            setTaskBorderEnabled(false);
-        }
-
-        setFreezeViewVisibility(true);
-    }
-
-    @Override
-    public void onStateTransitionComplete(RecentsState finalState) {
-        mUtils.onStateTransitionComplete(finalState);
-        DesktopVisibilityController.INSTANCE.get(mContainer).onLauncherStateChanged(
-                mContainer.getDisplayId(), finalState);
-        if (!finalState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile())) {
-            setOverviewGridEnabled(false);
-        }
-        if (!finalState.isRecentsViewVisible()) {
-            // Clean-up logic that occurs when recents is no longer in use/visible.
-            reset();
-        }
-        boolean isOverlayEnabled = finalState == DEFAULT || finalState == MODAL_TASK;
-        setOverlayEnabled(isOverlayEnabled);
-        setFreezeViewVisibility(false);
-        if (finalState != MODAL_TASK) {
-            setOverviewSelectEnabled(false);
-        }
-
-        if (finalState.isRecentsViewVisible() && finalState != MODAL_TASK) {
-            setTaskBorderEnabled(true);
-        }
-
-        if (finalState != OVERVIEW_SPLIT_SELECT) {
-            mSplitSelectStateController.resetState();
-        }
-    }
-
-    @Override
-    public void setOverviewStateEnabled(boolean enabled) {
-        super.setOverviewStateEnabled(enabled);
-        if (enabled) {
-            RecentsState state = mContainer.getStateManager().getState();
-            setDisallowScrollToClearAll(!state.hasClearAllButton());
-        }
-    }
-
-    @Override
-    public boolean onTouchEvent(MotionEvent ev) {
-        boolean result = super.onTouchEvent(ev);
-        // Do not let touch escape to siblings below this view.
-        return result || mContainer.getStateManager().getState().isRecentsViewVisible();
-    }
-
-    @Override
-    public void initiateSplitSelect(SplitSelectSource splitSelectSource) {
-        super.initiateSplitSelect(splitSelectSource);
-        mContainer.getStateManager().goToState(OVERVIEW_SPLIT_SELECT);
-    }
-
-    @Override
-    public boolean canLaunchFullscreenTask() {
-        // On external displays, the container is RecentsWindowManager and its state can be stale.
-        // Query `isSplitSelectionActive` directly for the current split selection status.
-        if (mContainer instanceof RecentsWindowManager) {
-            return !isSplitSelectionActive();
-        }
-        return !mContainer.isInState(OVERVIEW_SPLIT_SELECT);
-    }
+    return !mContainer.isInState(OVERVIEW_SPLIT_SELECT);
+  }
 }

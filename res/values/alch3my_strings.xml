@@ -1,0 +1,435 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alch3my_recents_key_screen" translatable="false">recents_overlay</string>
+    <string name="alch3my_recents_key_preset" translatable="false">pref_alch3my_recents_preset</string>
+    <string name="alch3my_recents_key_color_source" translatable="false">pref_alch3my_recents_color_source</string>
+    <string name="alch3my_recents_key_custom_accent" translatable="false">pref_alch3my_recents_custom_accent</string>
+    <string name="alch3my_recents_key_theme_mode" translatable="false">pref_alch3my_recents_theme_mode</string>
+    <string name="alch3my_recents_key_scrim_color" translatable="false">pref_alch3my_recents_scrim_color</string>
+    <string name="alch3my_recents_key_scrim_opacity" translatable="false">pref_alch3my_recents_scrim_opacity</string>
+    <string name="alch3my_recents_key_blur_radius" translatable="false">pref_alch3my_recents_blur_radius</string>
+    <string name="alch3my_recents_key_corner_radius" translatable="false">pref_alch3my_recents_corner_radius</string>
+    <string name="alch3my_recents_key_border_width" translatable="false">pref_alch3my_recents_border_width</string>
+    <string name="alch3my_recents_key_border_glow" translatable="false">pref_alch3my_recents_border_glow</string>
+    <string name="alch3my_recents_key_card_elevation" translatable="false">pref_alch3my_recents_card_elevation</string>
+    <string name="alch3my_recents_key_surface_alpha" translatable="false">pref_alch3my_recents_surface_alpha</string>
+    <string name="alch3my_recents_key_task_corner_radius" translatable="false">pref_alch3my_recents_task_corner_radius</string>
+    <string name="alch3my_recents_key_task_icon" translatable="false">pref_alch3my_recents_task_icon</string>
+    <string name="alch3my_recents_key_task_title" translatable="false">pref_alch3my_recents_task_title</string>
+    <string name="alch3my_recents_key_task_animations" translatable="false">pref_alch3my_recents_task_animations</string>
+    <string name="alch3my_recents_key_action_style" translatable="false">pref_alch3my_recents_action_style</string>
+    <string name="alch3my_recents_key_info_style" translatable="false">pref_alch3my_recents_info_style</string>
+    <string name="alch3my_recents_key_info_placement" translatable="false">pref_alch3my_recents_info_placement</string>
+    <string name="alch3my_recents_key_action_screenshot" translatable="false">pref_recents_screenshot</string>
+    <string name="alch3my_recents_key_action_split" translatable="false">pref_alch3my_recents_action_split</string>
+    <string name="alch3my_recents_key_action_lens" translatable="false">pref_recents_lens</string>
+    <string name="alch3my_recents_key_action_clear_all" translatable="false">pref_recents_clear_all</string>
+    <string name="alch3my_recents_key_layout" translatable="false">pref_alch3my_recents_layout</string>
+    <string name="alch3my_recents_key_enter_anim" translatable="false">pref_alch3my_recents_enter_anim</string>
+    <string name="alch3my_recents_key_anim_speed" translatable="false">pref_alch3my_recents_anim_speed</string>
+    <string name="alch3my_recents_key_bounce" translatable="false">pref_alch3my_recents_bounce</string>
+    <string name="alch3my_recents_key_depth" translatable="false">pref_alch3my_recents_depth</string>
+    <string name="alch3my_recents_key_stagger" translatable="false">pref_alch3my_recents_stagger</string>
+    <string name="alch3my_recents_key_zoom_open" translatable="false">pref_alch3my_recents_zoom_open</string>
+    <string name="alch3my_recents_key_haptics" translatable="false">pref_alch3my_recents_haptics</string>
+    <string name="alch3my_recents_key_glass_tint" translatable="false">pref_alch3my_recents_glass_tint</string>
+    <string name="alch3my_recents_key_glass_opacity" translatable="false">pref_alch3my_recents_glass_opacity</string>
+    <string name="alch3my_recents_key_sheen" translatable="false">pref_alch3my_recents_sheen</string>
+    <string name="alch3my_recents_key_reflection" translatable="false">pref_alch3my_recents_reflection</string>
+    <string name="alch3my_recents_key_shadow_depth" translatable="false">pref_alch3my_recents_shadow_depth</string>
+    <string name="alch3my_recents_key_card_scale" translatable="false">pref_alch3my_recents_card_scale</string>
+    <string name="alch3my_recents_key_dim" translatable="false">pref_alch3my_recents_dim</string>
+    <string name="alch3my_recents_key_aurora" translatable="false">pref_alch3my_recents_aurora</string>
+    <string name="alch3my_recents_key_newest_right" translatable="false">pref_alch3my_recents_newest_right</string>
+    <string name="alch3my_recents_key_focus_previous" translatable="false">pref_alch3my_recents_focus_previous</string>
+    <string name="alch3my_recents_key_show_clear_all" translatable="false">pref_alch3my_recents_show_clear_all</string>
+    <string name="alch3my_recents_key_show_app_previews" translatable="false">pref_alch3my_recents_show_app_previews</string>
+    <string name="alch3my_recents_key_low_res" translatable="false">pref_alch3my_recents_low_res</string>
+    <string name="alch3my_recents_key_show_ram" translatable="false">pref_alch3my_recents_show_ram</string>
+    <string name="alch3my_recents_key_show_cpu" translatable="false">pref_alch3my_recents_show_cpu</string>
+    <string name="alch3my_recents_key_action_order" translatable="false">pref_alch3my_recents_action_order</string>
+    <string name="alch3my_recents_key_reset" translatable="false">pref_alch3my_recents_reset</string>
+    <string name="alch3my_recents_key_export" translatable="false">pref_alch3my_recents_export</string>
+    <string name="alch3my_recents_key_import" translatable="false">pref_alch3my_recents_import</string>
+
+    <string name="alch3my_recents_settings_title">Recents Overlay</string>
+    <string name="alch3my_recents_settings_summary">Customize the Recents appearance, information cards, and actions</string>
+    <string name="alch3my_recents_preview_title">Live preview</string>
+    <string name="alch3my_recents_restart_systemui">Restart System UI</string>
+    <string name="alch3my_recents_restart_systemui_summary">Restart the status bar and system interface</string>
+    <string name="alch3my_recents_restart_systemui_confirm">Restart System UI? The status and navigation bars will briefly disappear.</string>
+    <string name="alch3my_recents_restart_setup">System UI cannot be restarted during device setup.</string>
+    <string name="alch3my_recents_restart_failed">Unable to request a System UI restart.</string>
+    <string name="alch3my_recents_preview_replay">Replay preview animation</string>
+    <string name="alch3my_recents_preview_drag">LIVE • DRAG TO TEST</string>
+    <string name="alch3my_recents_preview_drag_vertical">LIVE • DRAG UP OR DOWN</string>
+    <string name="alch3my_recents_preview_grid">LIVE • SCROLL GRID</string>
+    <string name="alch3my_recents_preview_clock" translatable="false">12:45</string>
+    <string name="alch3my_recents_preview_stats_ram">RAM 4.2 GB</string>
+    <string name="alch3my_recents_preview_stats_cpu">CPU 28%</string>
+    <string name="alch3my_recents_preview_stats_both">RAM 4.2 GB  •  CPU 28%</string>
+    <string name="alch3my_recents_selected">Selected</string>
+    <string name="alch3my_recents_not_selected">Not selected</string>
+    <string name="alch3my_recents_preview_hint">LIVE  •  TAP TO CYCLE</string>
+    <string name="alch3my_recents_preview_accessibility">Live preview, %1$s. Drag to browse sample cards.</string>
+    <string name="alch3my_recents_preview_cycle">Change layout, current layout %1$s</string>
+    <string name="alch3my_recents_preview_chats">Chats</string>
+    <string name="alch3my_recents_preview_atlas">Atlas</string>
+    <string name="alch3my_recents_preview_notes">Notes</string>
+    <string name="alch3my_recents_preview_pulse">Pulse</string>
+    <string name="alch3my_recents_preview_gallery">Gallery</string>
+    <string name="alch3my_recents_preview_calendar">Calendar</string>
+    <string name="alch3my_recents_creations">Creations</string>
+    <string name="alch3my_recents_preset_arcane">Alch3my Arcane</string>
+    <string name="alch3my_recents_preset_frosted">Frosted Glass</string>
+    <string name="alch3my_recents_preset_cyber">Cyber Telemetry</string>
+    <string name="alch3my_recents_preset_minimal">Pure Minimal</string>
+    <string name="alch3my_recents_preset_stock">Stock Enhanced</string>
+    <string name="alch3my_recents_preset_summary">Apply a coordinated Recents style</string>
+    <string name="alch3my_recents_layout_category">Recall layouts</string>
+    <string name="alch3my_recents_tab_layout">Layout</string>
+    <string name="alch3my_recents_tab_glass">Glass</string>
+    <string name="alch3my_recents_tab_motion">Motion</string>
+    <string name="alch3my_recents_tab_backdrop">Backdrop</string>
+    <string name="alch3my_recents_tab_actions">Actions</string>
+    <string name="alch3my_recents_tab_more">More</string>
+    <string name="alch3my_recents_layout">Panel layout</string>
+    <string name="alch3my_recents_layout_summary">Choose how recent apps are arranged and transformed</string>
+    <string name="alch3my_recents_layout_swipe">Swipe</string>
+    <string name="alch3my_recents_layout_coverflow">Cover flow</string>
+    <string name="alch3my_recents_layout_cube">Cube flip</string>
+    <string name="alch3my_recents_layout_stack">Stack</string>
+    <string name="alch3my_recents_layout_deck">Deck</string>
+    <string name="alch3my_recents_layout_wheel">Wheel</string>
+    <string name="alch3my_recents_layout_fan">Fan</string>
+    <string name="alch3my_recents_layout_helix">Helix</string>
+    <string name="alch3my_recents_layout_time_machine">Time tunnel</string>
+    <string name="alch3my_recents_layout_rolodex">Rolodex</string>
+    <string name="alch3my_recents_layout_book">Book flip</string>
+    <string name="alch3my_recents_layout_orbit">Orbit</string>
+    <string name="alch3my_recents_layout_cascade">Cascade</string>
+    <string name="alch3my_recents_layout_holo_deck">Holo deck</string>
+    <string name="alch3my_recents_layout_prism">Prism</string>
+    <string name="alch3my_recents_layout_vortex">Vortex</string>
+    <string name="alch3my_recents_layout_hyperwarp">Hyperwarp</string>
+    <string name="alch3my_recents_layout_cyber_wave">Cyber wave</string>
+    <string name="alch3my_recents_layout_zero_g">Zero-G</string>
+    <string name="alch3my_recents_layout_grid">Grid</string>
+    <string name="alch3my_recents_motion_category">Motion</string>
+    <string name="alch3my_recents_enter_anim">Open animation</string>
+    <string name="alch3my_recents_enter_none">None</string>
+    <string name="alch3my_recents_enter_fade">Fade</string>
+    <string name="alch3my_recents_enter_zoom">Zoom</string>
+    <string name="alch3my_recents_enter_rise">Rise</string>
+    <string name="alch3my_recents_enter_flip">Flip in</string>
+    <string name="alch3my_recents_enter_spin">Spin</string>
+    <string name="alch3my_recents_enter_drop">Drop</string>
+    <string name="alch3my_recents_anim_speed">Animation speed</string>
+    <string name="alch3my_recents_bounce">Spring bounciness</string>
+    <string name="alch3my_recents_depth">3D depth</string>
+    <string name="alch3my_recents_stagger">Cascade cards</string>
+    <string name="alch3my_recents_zoom_open">Zoom into app</string>
+    <string name="alch3my_recents_haptics">Haptic ticks</string>
+    <string name="alch3my_recents_glass_category">Glass surfaces</string>
+    <string name="alch3my_recents_glass_tint">Glass tint</string>
+    <string name="alch3my_recents_glass_clear">Clear</string>
+    <string name="alch3my_recents_glass_frost">Frost</string>
+    <string name="alch3my_recents_glass_smoke">Smoke</string>
+    <string name="alch3my_recents_glass_accent">Accent</string>
+    <string name="alch3my_recents_glass_holo">Holo</string>
+    <string name="alch3my_recents_glass_plasma">Plasma</string>
+    <string name="alch3my_recents_glass_matrix">Matrix</string>
+    <string name="alch3my_recents_glass_laser">Laser</string>
+    <string name="alch3my_recents_glass_opacity">Glass opacity</string>
+    <string name="alch3my_recents_sheen">Moving glass sheen</string>
+    <string name="alch3my_recents_reflection">Floor reflection</string>
+    <string name="alch3my_recents_shadow_depth">Shadow depth</string>
+    <string name="alch3my_recents_card_scale">Card size</string>
+    <string name="alch3my_recents_backdrop_category">Backdrop</string>
+    <string name="alch3my_recents_dim">Backdrop dim</string>
+    <string name="alch3my_recents_aurora">Aurora glow</string>
+    <string name="alch3my_recents_behavior_category">Recall behavior</string>
+    <string name="alch3my_recents_newest_right">Newest on right</string>
+    <string name="alch3my_recents_focus_previous">Focus previous app</string>
+    <string name="alch3my_recents_show_clear_all">Show Clear all dock button</string>
+    <string name="alch3my_recents_show_app_previews">Show app previews</string>
+    <string name="alch3my_recents_low_res">Use low-resolution previews</string>
+    <string name="alch3my_recents_show_ram">Show RAM usage</string>
+    <string name="alch3my_recents_show_cpu">Show CPU usage</string>
+    <string name="alch3my_recents_theme_category">Theme and surfaces</string>
+    <string name="alch3my_recents_color_source">Accent color source</string>
+    <string name="alch3my_recents_color_source_summary">Use the system dynamic color or choose a custom accent</string>
+    <string name="alch3my_recents_color_monet">Material You</string>
+    <string name="alch3my_recents_color_custom">Custom color</string>
+    <string name="alch3my_recents_custom_accent">Custom accent color</string>
+    <string name="alch3my_recents_theme_mode">Appearance override</string>
+    <string name="alch3my_recents_theme_mode_summary">Follow the system theme or force a Recents surface style</string>
+    <string name="alch3my_recents_theme_system">Follow system</string>
+    <string name="alch3my_recents_theme_dark">Dark</string>
+    <string name="alch3my_recents_theme_light">Light</string>
+    <string name="alch3my_recents_theme_amoled">AMOLED black</string>
+    <string name="alch3my_recents_scrim_color">Scrim tint</string>
+    <string name="alch3my_recents_scrim_opacity">Scrim opacity</string>
+    <string name="alch3my_recents_blur_radius">Background blur radius</string>
+    <string name="alch3my_recents_surface_category">Card and task surfaces</string>
+    <string name="alch3my_recents_corner_radius">Card corner radius</string>
+    <string name="alch3my_recents_border_width">Border stroke width</string>
+    <string name="alch3my_recents_border_glow">Accent border glow</string>
+    <string name="alch3my_recents_card_elevation">Card elevation</string>
+    <string name="alch3my_recents_surface_alpha">Surface opacity</string>
+    <string name="alch3my_recents_task_corner_radius">Task corner radius</string>
+    <string name="alch3my_recents_task_icon">Show app icon</string>
+    <string name="alch3my_recents_task_title">Show app title</string>
+    <string name="alch3my_recents_task_animations">Smooth task animations</string>
+    <string name="alch3my_recents_info_category">System information</string>
+    <string name="alch3my_recents_info_style">Information card style</string>
+    <string name="alch3my_recents_info_style_summary">Choose which system information to show</string>
+    <string name="alch3my_recents_info_minimal">Minimal RAM pill</string>
+    <string name="alch3my_recents_info_telemetry">Telemetry strip</string>
+    <string name="alch3my_recents_info_arcane">Arcane dual-gauge</string>
+    <string name="alch3my_recents_info_bento">Bento multi-chip</string>
+    <string name="alch3my_recents_info_off">Off</string>
+    <string name="alch3my_recents_info_placement">Information card placement</string>
+    <string name="alch3my_recents_placement_top">Top header</string>
+    <string name="alch3my_recents_placement_bottom">Bottom docked</string>
+    <string name="alch3my_recents_placement_corner">Compact corner pill</string>
+    <string name="alch3my_recents_actions_category">Action bar</string>
+    <string name="alch3my_recents_action_style">Action bar style</string>
+    <string name="alch3my_recents_action_classic">Classic label and icon row</string>
+    <string name="alch3my_recents_action_frosted">Floating frosted dock</string>
+    <string name="alch3my_recents_action_icon_pill">Compact icon-only pill</string>
+    <string name="alch3my_recents_action_split_pill">Split dual-pill</string>
+    <string name="alch3my_recents_action_hidden">Minimal / hidden</string>
+    <string name="alch3my_recents_action_screenshot">Show Screenshot</string>
+    <string name="alch3my_recents_action_split">Show Split screen</string>
+    <string name="alch3my_recents_action_lens">Show Select / Lens</string>
+    <string name="alch3my_recents_action_clear_all">Show Clear All</string>
+    <string name="alch3my_recents_action_order">Action order</string>
+    <string name="alch3my_recents_action_order_clear_first">Clear All, Screenshot, Split, Lens</string>
+    <string name="alch3my_recents_action_order_screenshot_first">Screenshot, Split, Lens, Clear All</string>
+    <string name="alch3my_recents_action_order_lens_first">Screenshot, Lens, Split, Clear All</string>
+    <string name="alch3my_recents_action_order_lens_leading">Lens, Screenshot, Split, Clear All</string>
+    <string name="alch3my_recents_cycle_layout">Change Recents layout</string>
+    <string name="alch3my_recents_open_settings">Open Recents settings</string>
+    <string name="alch3my_recents_reset">Reset to defaults</string>
+    <string name="alch3my_recents_export">Export preset JSON</string>
+    <string name="alch3my_recents_import">Import preset JSON</string>
+    <string name="alch3my_recents_import_title">Import Recents preset</string>
+    <string name="alch3my_recents_import_hint">Paste a Recents preset JSON document</string>
+    <string name="alch3my_recents_exported">Preset copied to clipboard</string>
+    <string name="alch3my_recents_imported">Preset imported</string>
+    <string name="alch3my_recents_reset_done">Recents settings reset</string>
+    <string name="alch3my_recents_export_failed">Could not export preset: %1$s</string>
+    <string name="alch3my_recents_clipboard_error">Clipboard service is unavailable</string>
+    <string name="alch3my_recents_import_failed">Could not import preset: %1$s</string>
+    <string name="alch3my_recents_open_category">Open</string>
+    <string name="alch3my_recents_blur_fallback">Blur falls back to a tinted surface when unavailable</string>
+    <string name="alch3my_recents_info_memory">RAM %1$s / %2$s</string>
+    <string name="alch3my_recents_info_battery">Battery %1$d%%</string>
+    <string name="alch3my_recents_info_storage">Storage %1$s free</string>
+    <string name="alch3my_recents_info_temperature">Battery %1$.1f°C</string>
+    <string name="alch3my_recents_info_thermal">Thermal %1$s</string>
+    <string name="alch3my_recents_info_telemetry_format">%1$s  •  %2$s  •  %3$s</string>
+    <string name="alch3my_recents_info_arcane_format">%1$s\n%2$s  •  %3$s\n%4$s  •  %5$s</string>
+    <string name="alch3my_recents_info_bento_format">%1$s  •  %2$s\n%3$s  •  Tasks %4$d</string>
+    <string name="alch3my_recents_info_telemetry_no_ram_format">%1$s  •  %2$s  •  %3$s</string>
+    <string name="alch3my_recents_info_arcane_no_ram_format">%1$s\n%2$s  •  %3$s\n%4$s</string>
+    <string name="alch3my_recents_info_bento_no_ram_format">%1$s  •  %2$s\n%3$s  •  Tasks %4$d</string>
+    <string name="alch3my_recents_info_uptime_days">Uptime %1$dd %2$dh</string>
+    <string name="alch3my_recents_info_uptime_hours">Uptime %1$dh %2$dm</string>
+    <string name="alch3my_recents_thermal_normal">normal</string>
+    <string name="alch3my_recents_thermal_light">light</string>
+    <string name="alch3my_recents_thermal_moderate">moderate</string>
+    <string name="alch3my_recents_thermal_severe">severe</string>
+    <string name="alch3my_recents_thermal_critical">critical</string>
+    <string name="alch3my_recents_thermal_extreme">extreme</string>
+
+    <string-array name="alch3my_recents_preset_entries">
+        <item>@string/alch3my_recents_preset_arcane</item>
+        <item>@string/alch3my_recents_preset_frosted</item>
+        <item>@string/alch3my_recents_preset_cyber</item>
+        <item>@string/alch3my_recents_preset_minimal</item>
+        <item>@string/alch3my_recents_preset_stock</item>
+    </string-array>
+    <string-array name="alch3my_recents_preset_values">
+        <item>arcane</item>
+        <item>frosted</item>
+        <item>cyber</item>
+        <item>minimal</item>
+        <item>stock</item>
+    </string-array>
+    <string-array name="alch3my_recents_layout_descriptions">
+        <item>Flat carousel, swipe sideways</item>
+        <item>Side cards tilt toward the center</item>
+        <item>Apps sit on a rotating cube</item>
+        <item>Vertical stack of cards</item>
+        <item>Cards dealt from a deck</item>
+        <item>Cards wrap around a wheel</item>
+        <item>Cards spread out in a fan</item>
+        <item>A twisting spiral of cards</item>
+        <item>Cards recede into a tunnel</item>
+        <item>Vertical spinning drum</item>
+        <item>Cards turn like book pages</item>
+        <item>Cards revolve around a ring</item>
+        <item>Diagonal staircase of cards</item>
+        <item>Holographic layered deck</item>
+        <item>Cards turn around a prism</item>
+        <item>Cards spiral into a vortex</item>
+        <item>Cards travel through a warp</item>
+        <item>Cards move in a wave</item>
+        <item>Cards float in zero gravity</item>
+        <item>Two-column overview</item>
+    </string-array>
+    <string-array name="alch3my_recents_layout_entries">
+        <item>@string/alch3my_recents_layout_swipe</item>
+        <item>@string/alch3my_recents_layout_coverflow</item>
+        <item>@string/alch3my_recents_layout_cube</item>
+        <item>@string/alch3my_recents_layout_stack</item>
+        <item>@string/alch3my_recents_layout_deck</item>
+        <item>@string/alch3my_recents_layout_wheel</item>
+        <item>@string/alch3my_recents_layout_fan</item>
+        <item>@string/alch3my_recents_layout_helix</item>
+        <item>@string/alch3my_recents_layout_time_machine</item>
+        <item>@string/alch3my_recents_layout_rolodex</item>
+        <item>@string/alch3my_recents_layout_book</item>
+        <item>@string/alch3my_recents_layout_orbit</item>
+        <item>@string/alch3my_recents_layout_cascade</item>
+        <item>@string/alch3my_recents_layout_holo_deck</item>
+        <item>@string/alch3my_recents_layout_prism</item>
+        <item>@string/alch3my_recents_layout_vortex</item>
+        <item>@string/alch3my_recents_layout_hyperwarp</item>
+        <item>@string/alch3my_recents_layout_cyber_wave</item>
+        <item>@string/alch3my_recents_layout_zero_g</item>
+        <item>@string/alch3my_recents_layout_grid</item>
+    </string-array>
+    <string-array name="alch3my_recents_layout_values">
+        <item>swipe</item>
+        <item>coverflow</item>
+        <item>cube</item>
+        <item>stack</item>
+        <item>deck</item>
+        <item>wheel</item>
+        <item>fan</item>
+        <item>helix</item>
+        <item>time_machine</item>
+        <item>rolodex</item>
+        <item>book</item>
+        <item>orbit</item>
+        <item>cascade</item>
+        <item>holo_deck</item>
+        <item>prism</item>
+        <item>vortex</item>
+        <item>hyperwarp</item>
+        <item>cyber_wave</item>
+        <item>zero_g</item>
+        <item>grid</item>
+    </string-array>
+    <string-array name="alch3my_recents_enter_anim_entries">
+        <item>@string/alch3my_recents_enter_none</item>
+        <item>@string/alch3my_recents_enter_fade</item>
+        <item>@string/alch3my_recents_enter_zoom</item>
+        <item>@string/alch3my_recents_enter_rise</item>
+        <item>@string/alch3my_recents_enter_flip</item>
+        <item>@string/alch3my_recents_enter_spin</item>
+        <item>@string/alch3my_recents_enter_drop</item>
+    </string-array>
+    <string-array name="alch3my_recents_enter_anim_values">
+        <item>none</item>
+        <item>fade</item>
+        <item>zoom</item>
+        <item>rise</item>
+        <item>flip_in</item>
+        <item>spin</item>
+        <item>drop</item>
+    </string-array>
+    <string-array name="alch3my_recents_glass_tint_entries">
+        <item>@string/alch3my_recents_glass_clear</item>
+        <item>@string/alch3my_recents_glass_frost</item>
+        <item>@string/alch3my_recents_glass_smoke</item>
+        <item>@string/alch3my_recents_glass_accent</item>
+        <item>@string/alch3my_recents_glass_holo</item>
+        <item>@string/alch3my_recents_glass_plasma</item>
+        <item>@string/alch3my_recents_glass_matrix</item>
+        <item>@string/alch3my_recents_glass_laser</item>
+    </string-array>
+    <string-array name="alch3my_recents_glass_tint_values">
+        <item>clear</item>
+        <item>frost</item>
+        <item>smoke</item>
+        <item>accent</item>
+        <item>holo</item>
+        <item>plasma</item>
+        <item>matrix</item>
+        <item>laser</item>
+    </string-array>
+    <string-array name="alch3my_recents_action_order_entries">
+        <item>@string/alch3my_recents_action_order_clear_first</item>
+        <item>@string/alch3my_recents_action_order_screenshot_first</item>
+        <item>@string/alch3my_recents_action_order_lens_first</item>
+        <item>@string/alch3my_recents_action_order_lens_leading</item>
+    </string-array>
+    <string-array name="alch3my_recents_action_order_values">
+        <item>clear_all,screenshot,split,lens</item>
+        <item>screenshot,split,lens,clear_all</item>
+        <item>screenshot,lens,split,clear_all</item>
+        <item>lens,screenshot,split,clear_all</item>
+    </string-array>
+    <string-array name="alch3my_recents_color_source_entries">
+        <item>@string/alch3my_recents_color_monet</item>
+        <item>@string/alch3my_recents_color_custom</item>
+    </string-array>
+    <string-array name="alch3my_recents_color_source_values">
+        <item>monet</item>
+        <item>custom</item>
+    </string-array>
+    <string-array name="alch3my_recents_theme_mode_entries">
+        <item>@string/alch3my_recents_theme_system</item>
+        <item>@string/alch3my_recents_theme_dark</item>
+        <item>@string/alch3my_recents_theme_light</item>
+        <item>@string/alch3my_recents_theme_amoled</item>
+    </string-array>
+    <string-array name="alch3my_recents_theme_mode_values">
+        <item>system</item>
+        <item>dark</item>
+        <item>light</item>
+        <item>amoled</item>
+    </string-array>
+    <string-array name="alch3my_recents_info_style_entries">
+        <item>@string/alch3my_recents_info_minimal</item>
+        <item>@string/alch3my_recents_info_telemetry</item>
+        <item>@string/alch3my_recents_info_arcane</item>
+        <item>@string/alch3my_recents_info_bento</item>
+        <item>@string/alch3my_recents_info_off</item>
+    </string-array>
+    <string-array name="alch3my_recents_info_style_values">
+        <item>minimal</item>
+        <item>telemetry</item>
+        <item>arcane</item>
+        <item>bento</item>
+        <item>off</item>
+    </string-array>
+    <string-array name="alch3my_recents_info_placement_entries">
+        <item>@string/alch3my_recents_placement_top</item>
+        <item>@string/alch3my_recents_placement_bottom</item>
+        <item>@string/alch3my_recents_placement_corner</item>
+    </string-array>
+    <string-array name="alch3my_recents_info_placement_values">
+        <item>top</item>
+        <item>bottom</item>
+        <item>corner</item>
+    </string-array>
+    <string-array name="alch3my_recents_action_style_entries">
+        <item>@string/alch3my_recents_action_classic</item>
+        <item>@string/alch3my_recents_action_frosted</item>
+        <item>@string/alch3my_recents_action_icon_pill</item>
+        <item>@string/alch3my_recents_action_split_pill</item>
+        <item>@string/alch3my_recents_action_hidden</item>
+    </string-array>
+    <string-array name="alch3my_recents_action_style_values">
+        <item>classic</item>
+        <item>frosted</item>
+        <item>icon_pill</item>
+        <item>split_pill</item>
+        <item>hidden</item>
+    </string-array>
+</resources>
