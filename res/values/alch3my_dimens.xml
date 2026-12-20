@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="alch3my_recents_preview_padding">16dp</dimen>
+    <dimen name="alch3my_recents_preview_radius">18dp</dimen>
+    <dimen name="alch3my_recents_preview_accent_width">4dp</dimen>
+    <dimen name="alch3my_recents_preview_accent_height">48dp</dimen>
+    <dimen name="alch3my_recents_preview_spacing">12dp</dimen>
+</resources>

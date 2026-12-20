@@ -19,67 +19,420 @@
     xmlns:launcher="http://schemas.android.com/apk/res-auto"
     xmlns:settings="http://schemas.android.com/apk/res/com.android.launcher3">
 
-    <PreferenceCategory
-        android:key="recents_category_general"
-        android:title="@string/general_category_title">
+    <PreferenceScreen
+        android:key="@string/alch3my_recents_key_screen"
+        android:title="@string/alch3my_recents_settings_title"
+        android:summary="@string/alch3my_recents_settings_summary"
+        android:icon="@drawable/ic_settings_recents">
 
-        <SwitchPreferenceCompat
-            android:key="pref_recents_scroll_vibrate"
-            android:title="@string/recents_scroll_vibrate_title"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+        <com.android.launcher3.settings.Alch3myRecentsPreviewPreference
+            android:key="alch3my_recents_preview"
+            android:persistent="false" />
 
-        <com.android.launcher3.settings.preferences.CustomSeekBarPreference
-            android:key="pref_recents_opacity"
-            android:title="@string/background_opacity_title"
-            android:persistent="true"
-            android:max="100"
-            android:min="0"
-            settings:units="%"
-            android:defaultValue="40" />
+        <PreferenceCategory
+            android:key="alch3my_category_creations"
+            android:title="@string/alch3my_recents_creations">
+            <ListPreference
+                android:key="@string/alch3my_recents_key_preset"
+                android:title="@string/alch3my_recents_creations"
+                android:summary="@string/alch3my_recents_preset_summary"
+                android:defaultValue="arcane"
+                android:entries="@array/alch3my_recents_preset_entries"
+                android:entryValues="@array/alch3my_recents_preset_values" />
+        </PreferenceCategory>
 
-        <SwitchPreferenceCompat
-            android:key="pref_recents_meminfo"
-            android:title="@string/recents_meminfo_title"
-            android:defaultValue="false"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+        <PreferenceCategory
+            android:key="alch3my_category_layout"
+            android:title="@string/alch3my_recents_layout_category">
+            <com.android.launcher3.settings.Alch3myRecentsLayoutPreference
+                android:key="alch3my_recents_layout_picker"
+                android:persistent="false" />
+            <ListPreference
+                android:key="@string/alch3my_recents_key_layout"
+                android:title="@string/alch3my_recents_layout"
+                android:summary="@string/alch3my_recents_layout_summary"
+                android:defaultValue="coverflow"
+                android:entries="@array/alch3my_recents_layout_entries"
+                android:entryValues="@array/alch3my_recents_layout_values" />
+        </PreferenceCategory>
 
-        <SwitchPreferenceCompat
-            android:key="pref_recents_meminfo_zram"
-            android:title="@string/recents_meminfo_zram_title"
-            android:defaultValue="false"
-            android:persistent="true"
-            android:dependency="pref_recents_meminfo"
-            launcher:iconSpaceReserved="false" />
+        <PreferenceCategory
+            android:key="alch3my_category_motion"
+            android:title="@string/alch3my_recents_motion_category">
+            <ListPreference
+                android:key="@string/alch3my_recents_key_enter_anim"
+                android:title="@string/alch3my_recents_enter_anim"
+                android:defaultValue="flip_in"
+                android:entries="@array/alch3my_recents_enter_anim_entries"
+                android:entryValues="@array/alch3my_recents_enter_anim_values" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_anim_speed"
+                android:title="@string/alch3my_recents_anim_speed"
+                android:defaultValue="100"
+                android:max="250"
+                android:min="40"
+                settings:units="%"
+                android:persistent="true" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_bounce"
+                android:title="@string/alch3my_recents_bounce"
+                android:defaultValue="35"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_depth"
+                android:title="@string/alch3my_recents_depth"
+                android:defaultValue="100"
+                android:max="150"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_stagger"
+                android:title="@string/alch3my_recents_stagger"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_zoom_open"
+                android:title="@string/alch3my_recents_zoom_open"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_haptics"
+                android:title="@string/alch3my_recents_haptics"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
 
-    </PreferenceCategory>
+        <PreferenceCategory
+            android:key="alch3my_category_theme"
+            android:title="@string/alch3my_recents_theme_category">
+            <ListPreference
+                android:key="@string/alch3my_recents_key_color_source"
+                android:title="@string/alch3my_recents_color_source"
+                android:summary="@string/alch3my_recents_color_source_summary"
+                android:defaultValue="monet"
+                android:entries="@array/alch3my_recents_color_source_entries"
+                android:entryValues="@array/alch3my_recents_color_source_values" />
 
-    <PreferenceCategory
-        android:key="recents_category_actions"
-        android:title="@string/actions_category_title">
+            <com.android.launcher3.settings.preferences.colorpicker.ColorPickerPreference
+                android:key="@string/alch3my_recents_key_custom_accent"
+                android:title="@string/alch3my_recents_custom_accent"
+                android:defaultValue="#FFA378FF" />
 
-        <SwitchPreferenceCompat
-            android:key="pref_recents_screenshot"
-            android:title="@string/recents_screenshot_title"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+            <ListPreference
+                android:key="@string/alch3my_recents_key_theme_mode"
+                android:title="@string/alch3my_recents_theme_mode"
+                android:summary="@string/alch3my_recents_theme_mode_summary"
+                android:defaultValue="system"
+                android:entries="@array/alch3my_recents_theme_mode_entries"
+                android:entryValues="@array/alch3my_recents_theme_mode_values" />
 
-        <SwitchPreferenceCompat
-            android:key="pref_recents_lens"
-            android:title="@string/recents_lens_title"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+            <com.android.launcher3.settings.preferences.colorpicker.ColorPickerPreference
+                android:key="@string/alch3my_recents_key_scrim_color"
+                android:title="@string/alch3my_recents_scrim_color"
+                android:defaultValue="#FF000000" />
 
-        <SwitchPreferenceCompat
-            android:key="pref_recents_clear_all"
-            android:title="@string/recents_clear_all_title"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-    </PreferenceCategory>
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_scrim_opacity"
+                android:title="@string/alch3my_recents_scrim_opacity"
+                android:defaultValue="40"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_blur_radius"
+                android:title="@string/alch3my_recents_blur_radius"
+                android:summary="@string/alch3my_recents_blur_fallback"
+                android:defaultValue="80"
+                android:max="80"
+                android:min="0"
+                settings:units="px"
+                android:persistent="true" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_surface"
+            android:title="@string/alch3my_recents_surface_category">
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_corner_radius"
+                android:title="@string/alch3my_recents_corner_radius"
+                android:defaultValue="30"
+                android:max="48"
+                android:min="0"
+                settings:units="dp"
+                android:persistent="true" />
+
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_border_width"
+                android:title="@string/alch3my_recents_border_width"
+                android:defaultValue="1"
+                android:max="6"
+                android:min="0"
+                settings:units="dp"
+                android:persistent="true" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_border_glow"
+                android:title="@string/alch3my_recents_border_glow"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_card_elevation"
+                android:title="@string/alch3my_recents_card_elevation"
+                android:defaultValue="8"
+                android:max="24"
+                android:min="0"
+                settings:units="dp"
+                android:persistent="true" />
+
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_surface_alpha"
+                android:title="@string/alch3my_recents_surface_alpha"
+                android:defaultValue="60"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_task_corner_radius"
+                android:title="@string/alch3my_recents_task_corner_radius"
+                android:defaultValue="30"
+                android:max="48"
+                android:min="0"
+                settings:units="dp"
+                android:persistent="true" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_task_icon"
+                android:title="@string/alch3my_recents_task_icon"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_task_title"
+                android:title="@string/alch3my_recents_task_title"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_task_animations"
+                android:title="@string/alch3my_recents_task_animations"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_glass"
+            android:title="@string/alch3my_recents_glass_category">
+            <ListPreference
+                android:key="@string/alch3my_recents_key_glass_tint"
+                android:title="@string/alch3my_recents_glass_tint"
+                android:defaultValue="frost"
+                android:entries="@array/alch3my_recents_glass_tint_entries"
+                android:entryValues="@array/alch3my_recents_glass_tint_values" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_glass_opacity"
+                android:title="@string/alch3my_recents_glass_opacity"
+                android:defaultValue="60"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_sheen"
+                android:title="@string/alch3my_recents_sheen"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_reflection"
+                android:title="@string/alch3my_recents_reflection"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_shadow_depth"
+                android:title="@string/alch3my_recents_shadow_depth"
+                android:defaultValue="85"
+                android:max="150"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_card_scale"
+                android:title="@string/alch3my_recents_card_scale"
+                android:defaultValue="100"
+                android:max="120"
+                android:min="75"
+                settings:units="%"
+                android:persistent="true" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_backdrop"
+            android:title="@string/alch3my_recents_backdrop_category">
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_dim"
+                android:title="@string/alch3my_recents_dim"
+                android:defaultValue="40"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_aurora"
+                android:title="@string/alch3my_recents_aurora"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_behavior"
+            android:title="@string/alch3my_recents_behavior_category">
+            <SwitchPreferenceCompat
+                android:key="pref_recents_scroll_vibrate"
+                android:title="@string/recents_scroll_vibrate_title"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_newest_right"
+                android:title="@string/alch3my_recents_newest_right"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_focus_previous"
+                android:title="@string/alch3my_recents_focus_previous"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_show_app_previews"
+                android:title="@string/alch3my_recents_show_app_previews"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_low_res"
+                android:title="@string/alch3my_recents_low_res"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_show_clear_all"
+                android:title="@string/alch3my_recents_show_clear_all"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_info"
+            android:title="@string/alch3my_recents_info_category">
+            <ListPreference
+                android:key="@string/alch3my_recents_key_info_style"
+                android:title="@string/alch3my_recents_info_style"
+                android:summary="@string/alch3my_recents_info_style_summary"
+                android:defaultValue="off"
+                android:entries="@array/alch3my_recents_info_style_entries"
+                android:entryValues="@array/alch3my_recents_info_style_values" />
+
+            <ListPreference
+                android:key="@string/alch3my_recents_key_info_placement"
+                android:title="@string/alch3my_recents_info_placement"
+                android:defaultValue="top"
+                android:entries="@array/alch3my_recents_info_placement_entries"
+                android:entryValues="@array/alch3my_recents_info_placement_values" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_show_ram"
+                android:title="@string/alch3my_recents_show_ram"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_actions"
+            android:title="@string/alch3my_recents_actions_category">
+            <ListPreference
+                android:key="@string/alch3my_recents_key_action_style"
+                android:title="@string/alch3my_recents_action_style"
+                android:defaultValue="frosted"
+                android:entries="@array/alch3my_recents_action_style_entries"
+                android:entryValues="@array/alch3my_recents_action_style_values" />
+            <ListPreference
+                android:key="@string/alch3my_recents_key_action_order"
+                android:title="@string/alch3my_recents_action_order"
+                android:defaultValue="clear_all,screenshot,split,lens"
+                android:entries="@array/alch3my_recents_action_order_entries"
+                android:entryValues="@array/alch3my_recents_action_order_values" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_action_screenshot"
+                android:title="@string/alch3my_recents_action_screenshot"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_action_split"
+                android:title="@string/alch3my_recents_action_split"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_action_lens"
+                android:title="@string/alch3my_recents_action_lens"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_action_clear_all"
+                android:title="@string/alch3my_recents_action_clear_all"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_manage"
+            android:title="@string/alch3my_recents_open_category">
+            <Preference
+                android:key="alch3my_recents_restart_systemui"
+                android:title="@string/alch3my_recents_restart_systemui"
+                android:summary="@string/alch3my_recents_restart_systemui_summary"
+                android:persistent="false" />
+            <Preference
+                android:key="@string/alch3my_recents_key_reset"
+                android:title="@string/alch3my_recents_reset"
+                android:persistent="false" />
+            <Preference
+                android:key="@string/alch3my_recents_key_export"
+                android:title="@string/alch3my_recents_export"
+                android:persistent="false" />
+            <Preference
+                android:key="@string/alch3my_recents_key_import"
+                android:title="@string/alch3my_recents_import"
+                android:persistent="false" />
+        </PreferenceCategory>
+    </PreferenceScreen>
 
 </androidx.preference.PreferenceScreen>

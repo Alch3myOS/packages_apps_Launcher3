@@ -44,6 +44,7 @@ import com.android.quickstep.task.thumbnail.TaskThumbnailUiState.Snapshot
 import com.android.quickstep.task.thumbnail.TaskThumbnailUiState.SnapshotSplash
 import com.android.quickstep.task.thumbnail.TaskThumbnailUiState.Uninitialized
 import com.android.quickstep.views.FixedSizeImageView
+import com.android.quickstep.views.TaskView
 import com.android.systemui.shared.recents.model.Task
 
 class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
@@ -62,12 +63,25 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
     private var uiState: TaskThumbnailUiState = Uninitialized
 
     private var task: Task? = null
+    private var reflectionStateTaskId: Int? = null
     private var privacyOverlay: PrivacyOverlay = PrivacyOverlay.None
     private var lastMatrix: Matrix? = null
 
     private var defaultAppLockDrawable: Drawable? = null
     private var defaultAppLockTint: ColorStateList? = null
     private var defaultAppLockScaleType: ImageView.ScaleType? = null
+
+    /** Only mirror a currently displayed snapshot, never a live surface or privacy placeholder. */
+    val isAlch3myReflectionAvailable: Boolean
+        get() =
+            task != null &&
+                reflectionStateTaskId != null &&
+                task?.key?.id == reflectionStateTaskId &&
+                uiState is SnapshotSplash &&
+                privacyOverlay == PrivacyOverlay.None &&
+                resolvePrivacyOverlay(uiState) == PrivacyOverlay.None &&
+                thumbnailView.visibility == View.VISIBLE &&
+                visibility == View.VISIBLE
 
     /**
      * Sets the outline bounds of the view. Default to use view's bound as outline when set to null.
@@ -146,10 +160,12 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
     override fun onRecycle() {
         uiState = Uninitialized
         task = null
+        reflectionStateTaskId = null
         privacyOverlay = PrivacyOverlay.None
         lastMatrix = null
         outlineBounds = null
         resetViews()
+        invalidateAlch3myReflection()
     }
 
     fun bind(task: Task) {
@@ -159,14 +175,17 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
             logDebug("taskId: ${task.key.id} - privacy overlay changed to: $overlay")
             render(uiState, overlay)
         }
+        invalidateAlch3myReflection()
     }
 
     fun setState(state: TaskThumbnailUiState, taskId: Int? = null) {
         val overlay = resolvePrivacyOverlay(state)
-        if (uiState == state && privacyOverlay == overlay) return
+        if (uiState == state && privacyOverlay == overlay && reflectionStateTaskId == taskId) return
         logDebug("taskId: $taskId - uiState changed from: $uiState to: $state, overlay: $overlay")
         uiState = state
+        reflectionStateTaskId = taskId
         render(state, overlay)
+        invalidateAlch3myReflection()
     }
 
     private fun render(state: TaskThumbnailUiState, overlay: PrivacyOverlay) {
@@ -197,15 +216,18 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
      */
     fun updateTintAmount(tintAmount: Float) {
         dimAlpha[ScrimViewAlpha.TintAmount.ordinal].value = tintAmount
+        invalidateAlch3myReflection()
     }
 
     fun updateMenuOpenProgress(progress: Float) {
         dimAlpha[ScrimViewAlpha.MenuProgress.ordinal].value = progress * MAX_SCRIM_ALPHA
+        invalidateAlch3myReflection()
     }
 
     fun updateSplashAlpha(value: Float) {
         splashBackground.alpha = value
         splashIcon.alpha = value
+        invalidateAlch3myReflection()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -303,6 +325,18 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
         lastMatrix = matrix
         if (uiState is SnapshotSplash && privacyOverlay == PrivacyOverlay.None) {
             thumbnailView.imageMatrix = matrix
+            invalidateAlch3myReflection()
+        }
+    }
+
+    private fun invalidateAlch3myReflection() {
+        var ancestor = parent
+        while (ancestor is View) {
+            if (ancestor is TaskView) {
+                ancestor.invalidateAlch3myReflection()
+                return
+            }
+            ancestor = ancestor.parent
         }
     }
 
