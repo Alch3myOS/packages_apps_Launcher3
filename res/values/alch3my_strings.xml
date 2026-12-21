@@ -432,4 +432,37 @@
         <item>split_pill</item>
         <item>hidden</item>
     </string-array>
+
+    <string name="alch3my_recents_key_invert_swipe" translatable="false">pref_alch3my_recents_invert_swipe</string>
+    <string name="alch3my_recents_invert_swipe">Invert swipe direction</string>
+    <string name="alch3my_recents_invert_swipe_summary">Reverse left and right swiping when scrolling through recent apps</string>
+
+    <string name="alch3my_recents_key_app_accent_glow" translatable="false">pref_alch3my_recents_app_accent_glow</string>
+    <string name="alch3my_recents_app_accent_glow">App-accent dynamic glow</string>
+    <string name="alch3my_recents_app_accent_glow_summary">Tint each card\'s glowing border with its own app color</string>
+
+    <string name="alch3my_recents_key_velocity_tilt" translatable="false">pref_alch3my_recents_velocity_tilt</string>
+    <string name="alch3my_recents_velocity_tilt">Velocity tilt</string>
+    <string name="alch3my_recents_velocity_tilt_summary">Cards lean dynamically with your flick speed and spring upright as they settle</string>
+
+    <string name="alch3my_recents_key_pull_down_clear_all" translatable="false">pref_alch3my_recents_pull_down_clear_all</string>
+    <string name="alch3my_recents_pull_down_clear_all">Pull down to clear all</string>
+    <string name="alch3my_recents_pull_down_clear_all_summary">Pull down in Recents to reveal a Clear All ring (great with hidden action dock)</string>
+    <string name="alch3my_recents_pull_clear_hint">Pull to clear</string>
+    <string name="alch3my_recents_pull_clear_release">Release to clear all</string>
+
+    <string name="alch3my_recents_key_quick_layout_switcher" translatable="false">pref_alch3my_recents_quick_layout_switcher</string>
+    <string name="alch3my_recents_quick_layout_switcher">Quick layout switcher pill</string>
+    <string name="alch3my_recents_quick_layout_switcher_summary">Show the layout pill in the dock (tap to cycle, long-press to pick any layout)</string>
+
+    <string name="alch3my_recents_key_randomize" translatable="false">pref_alch3my_recents_randomize</string>
+    <string name="alch3my_recents_randomize">Randomize look</string>
+    <string name="alch3my_recents_randomize_summary">Generate a fresh combination of layout, glass, motion, and accent colors</string>
+    <string name="alch3my_recents_randomize_chip">Shuffle</string>
+    <string name="alch3my_recents_randomize_undo_chip">Undo</string>
+    <string name="alch3my_recents_randomized">Randomized: %1$s</string>
+    <string name="alch3my_recents_key_randomize_undo" translatable="false">pref_alch3my_recents_randomize_undo</string>
+    <string name="alch3my_recents_randomize_undo">Undo randomize</string>
+    <string name="alch3my_recents_randomize_undo_summary">Restore previous look (%1$d in history)</string>
+    <string name="alch3my_recents_randomize_undone">Restored previous Recents look</string>
 </resources>

@@ -113,6 +113,10 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
                 && mTaskAnimationManager.isRecentsAnimationRunning();
     }
 
+    public boolean isSeparateOverviewShowing() {
+        return false;
+    }
+
     public abstract void onAssistantVisibilityChanged(float assistantVisibility);
 
     public abstract boolean isResumed();

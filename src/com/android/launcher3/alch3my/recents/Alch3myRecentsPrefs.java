@@ -7,12 +7,19 @@ package com.android.launcher3.alch3my.recents;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.text.TextUtils;
 import androidx.annotation.StringRes;
+import androidx.core.graphics.ColorUtils;
 import com.android.launcher3.LauncherFiles;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -94,6 +101,30 @@ public final class Alch3myRecentsPrefs {
   @StringRes public static final int KEY_SHOW_CPU = R.string.alch3my_recents_key_show_cpu;
   @StringRes public static final int KEY_ACTION_ORDER = R.string.alch3my_recents_key_action_order;
 
+  @StringRes public static final int KEY_INVERT_SWIPE = R.string.alch3my_recents_key_invert_swipe;
+
+  @StringRes
+  public static final int KEY_APP_ACCENT_GLOW = R.string.alch3my_recents_key_app_accent_glow;
+
+  @StringRes
+  public static final int KEY_VELOCITY_TILT = R.string.alch3my_recents_key_velocity_tilt;
+
+  @StringRes
+  public static final int KEY_PULL_DOWN_CLEAR_ALL =
+      R.string.alch3my_recents_key_pull_down_clear_all;
+
+  @StringRes
+  public static final int KEY_QUICK_LAYOUT_SWITCHER =
+      R.string.alch3my_recents_key_quick_layout_switcher;
+
+  @StringRes
+  public static final int KEY_LAYOUT_FAVORITES = R.string.alch3my_recents_key_layout_favorites;
+
+  @StringRes public static final int KEY_RANDOMIZE = R.string.alch3my_recents_key_randomize;
+
+  @StringRes
+  public static final int KEY_RANDOMIZE_UNDO = R.string.alch3my_recents_key_randomize_undo;
+
   @StringRes public static final int KEY_RESET = R.string.alch3my_recents_key_reset;
   @StringRes public static final int KEY_EXPORT = R.string.alch3my_recents_key_export;
   @StringRes public static final int KEY_IMPORT = R.string.alch3my_recents_key_import;
@@ -103,6 +134,7 @@ public final class Alch3myRecentsPrefs {
   public static final String PRESET_CYBER = "cyber";
   public static final String PRESET_MINIMAL = "minimal";
   public static final String PRESET_STOCK = "stock";
+  public static final String PRESET_LIGHT = "light";
 
   public static final String COLOR_SOURCE_MONET = "monet";
   public static final String COLOR_SOURCE_CUSTOM = "custom";
@@ -165,11 +197,13 @@ public final class Alch3myRecentsPrefs {
   public static final String GLASS_MATRIX = "matrix";
   public static final String GLASS_LASER = "laser";
 
+  private static final String KEY_PREFIX = "pref_alch3my_recents_";
+
   private static final int JSON_VERSION = 1;
   private static final int MAX_IMPORT_LENGTH = 64 * 1024;
   private static final String RUNTIME_DEFAULTS_VERSION_KEY =
       "pref_alch3my_recents_runtime_defaults_version";
-  private static final int RUNTIME_DEFAULTS_VERSION = 2;
+  private static final int RUNTIME_DEFAULTS_VERSION = 3;
 
   private Alch3myRecentsPrefs() {}
 
@@ -179,6 +213,39 @@ public final class Alch3myRecentsPrefs {
 
   public static SharedPreferences getPreferences(Context context) {
     return context.getSharedPreferences(LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE);
+  }
+
+  public static boolean isRecentsKey(String key) {
+    return key == null || key.startsWith(KEY_PREFIX);
+  }
+
+  public static boolean isEnabled(Context context) {
+    return LauncherPrefs.ALCH3MY_RECENTS.get(context);
+  }
+
+  public static int getScrimColor(Context context) {
+    int opacity =
+        Math.max(getInt(context, KEY_DIM, 40), getInt(context, KEY_SCRIM_OPACITY, 40));
+    return ColorUtils.setAlphaComponent(
+        getInt(context, KEY_SCRIM_COLOR, Color.BLACK), opacity * 255 / 100);
+  }
+
+  public static Set<String> getFavoriteLayouts(Context context) {
+    Set<String> saved =
+        new LinkedHashSet<>(
+            Arrays.asList(getString(context, KEY_LAYOUT_FAVORITES, "").split(",")));
+    Set<String> favorites = new LinkedHashSet<>();
+    for (String layout : LAYOUTS) {
+      if (saved.contains(layout)) favorites.add(layout);
+    }
+    return favorites;
+  }
+
+  public static void setFavoriteLayouts(Context context, Set<String> layouts) {
+    getPreferences(context)
+        .edit()
+        .putString(key(context, KEY_LAYOUT_FAVORITES), TextUtils.join(",", layouts))
+        .apply();
   }
 
   public static String getString(Context context, @StringRes int key, String defaultValue) {
@@ -195,10 +262,12 @@ public final class Alch3myRecentsPrefs {
 
   public static void ensureRuntimeDefaults(Context context) {
     SharedPreferences preferences = getPreferences(context);
-    if (preferences.getInt(RUNTIME_DEFAULTS_VERSION_KEY, 0) >= RUNTIME_DEFAULTS_VERSION) {
+    int version = preferences.getInt(RUNTIME_DEFAULTS_VERSION_KEY, 0);
+    if (version >= RUNTIME_DEFAULTS_VERSION) {
       return;
     }
 
+    boolean light = RecentsConditions.isLightPhone(context);
     String preset = preferences.getString(key(context, KEY_PRESET), PRESET_ARCANE);
     boolean legacyArcaneDefaults =
         PRESET_ARCANE.equals(preset)
@@ -209,10 +278,26 @@ public final class Alch3myRecentsPrefs {
     boolean firstRun =
         !preferences.contains(key(context, KEY_LAYOUT))
             && !preferences.contains(key(context, KEY_GLASS_TINT));
-    if (legacyArcaneDefaults || firstRun) {
-      applyPresetDefaults(context, PRESET_ARCANE);
+    if ((version < 2 && (legacyArcaneDefaults || firstRun))
+        || (light && isUntouched(context, preferences))) {
+      applyStartingPreset(context, light);
     }
     preferences.edit().putInt(RUNTIME_DEFAULTS_VERSION_KEY, RUNTIME_DEFAULTS_VERSION).apply();
+  }
+
+  private static void applyStartingPreset(Context context, boolean light) {
+    String preset = light ? PRESET_LIGHT : PRESET_ARCANE;
+    applyPresetDefaults(context, preset);
+    getPreferences(context).edit().putString(key(context, KEY_PRESET), preset).apply();
+  }
+
+  private static boolean isUntouched(Context context, SharedPreferences preferences) {
+    Map<String, ?> all = preferences.getAll();
+    for (KeySpec spec : keySpecs(context)) {
+      Object value = all.get(spec.key);
+      if (value != null && !value.equals(spec.defaultValue)) return false;
+    }
+    return true;
   }
 
   public static void reset(Context context) {
@@ -227,6 +312,7 @@ public final class Alch3myRecentsPrefs {
       }
     }
     editor.apply();
+    if (RecentsConditions.isLightPhone(context)) applyStartingPreset(context, true);
   }
 
   public static String exportJson(Context context) throws JSONException {
@@ -355,7 +441,13 @@ public final class Alch3myRecentsPrefs {
         new KeySpec(key(context, KEY_SHOW_RAM), false),
         new KeySpec(key(context, KEY_SHOW_CPU), false),
         new KeySpec(
-            key(context, KEY_ACTION_ORDER), "clear_all,screenshot,split,lens", ACTION_ORDERS));
+            key(context, KEY_ACTION_ORDER), "clear_all,screenshot,split,lens", ACTION_ORDERS),
+        new KeySpec(key(context, KEY_INVERT_SWIPE), false),
+        new KeySpec(key(context, KEY_APP_ACCENT_GLOW), false),
+        new KeySpec(key(context, KEY_VELOCITY_TILT), true),
+        new KeySpec(key(context, KEY_PULL_DOWN_CLEAR_ALL), false),
+        new KeySpec(key(context, KEY_QUICK_LAYOUT_SWITCHER), true),
+        new KeySpec(key(context, KEY_LAYOUT_FAVORITES), ""));
   }
 
   public static void applyPresetDefaults(Context context, String preset) {
@@ -380,6 +472,8 @@ public final class Alch3myRecentsPrefs {
     String enterAnim;
     String glassTint;
     boolean glow;
+    boolean appAccentGlow;
+    boolean velocityTilt;
     boolean stagger;
     boolean zoomOpen;
     boolean haptics;
@@ -403,6 +497,8 @@ public final class Alch3myRecentsPrefs {
       info = INFO_TELEMETRY;
       actions = ACTION_FROSTED;
       glow = false;
+      appAccentGlow = false;
+      velocityTilt = true;
       layout = LAYOUT_COVERFLOW;
       enterAnim = ENTER_ANIM_FADE;
       glassTint = GLASS_FROST;
@@ -435,6 +531,8 @@ public final class Alch3myRecentsPrefs {
       info = INFO_TELEMETRY;
       actions = ACTION_CLASSIC;
       glow = true;
+      appAccentGlow = true;
+      velocityTilt = true;
       layout = LAYOUT_WHEEL;
       enterAnim = ENTER_ANIM_SPIN;
       glassTint = GLASS_SMOKE;
@@ -467,6 +565,8 @@ public final class Alch3myRecentsPrefs {
       info = INFO_MINIMAL;
       actions = ACTION_ICON_PILL;
       glow = false;
+      appAccentGlow = false;
+      velocityTilt = false;
       layout = LAYOUT_SWIPE;
       enterAnim = ENTER_ANIM_FADE;
       glassTint = GLASS_CLEAR;
@@ -499,6 +599,8 @@ public final class Alch3myRecentsPrefs {
       info = INFO_OFF;
       actions = ACTION_CLASSIC;
       glow = false;
+      appAccentGlow = false;
+      velocityTilt = false;
       layout = LAYOUT_GRID;
       enterAnim = ENTER_ANIM_NONE;
       glassTint = GLASS_CLEAR;
@@ -519,6 +621,40 @@ public final class Alch3myRecentsPrefs {
       showClearAll = true;
       showAppPreviews = true;
       showRam = false;
+    } else if (PRESET_LIGHT.equals(preset)) {
+      accent = 0xffa378ff;
+      scrimOpacity = 55;
+      glassOpacity = 78;
+      blur = 0;
+      radius = 24;
+      border = 1;
+      elevation = 4;
+      alpha = 78;
+      info = INFO_OFF;
+      actions = ACTION_FROSTED;
+      glow = false;
+      appAccentGlow = false;
+      velocityTilt = false;
+      layout = LAYOUT_SWIPE;
+      enterAnim = ENTER_ANIM_FADE;
+      glassTint = GLASS_FROST;
+      animSpeed = 120;
+      bounce = 15;
+      depth = 30;
+      shadowDepth = 50;
+      cardScale = 100;
+      dim = 55;
+      stagger = false;
+      zoomOpen = true;
+      haptics = true;
+      sheen = false;
+      reflection = false;
+      aurora = false;
+      newestRight = false;
+      focusPrevious = true;
+      showClearAll = true;
+      showAppPreviews = true;
+      showRam = false;
     } else {
       accent = 0xffa378ff;
       scrimOpacity = 40;
@@ -531,6 +667,8 @@ public final class Alch3myRecentsPrefs {
       info = INFO_OFF;
       actions = ACTION_FROSTED;
       glow = true;
+      appAccentGlow = false;
+      velocityTilt = true;
       layout = LAYOUT_COVERFLOW;
       enterAnim = ENTER_ANIM_FLIP_IN;
       glassTint = GLASS_FROST;
@@ -560,6 +698,8 @@ public final class Alch3myRecentsPrefs {
         .putInt(key(context, KEY_CORNER_RADIUS), radius)
         .putInt(key(context, KEY_BORDER_WIDTH), border)
         .putBoolean(key(context, KEY_BORDER_GLOW), glow)
+        .putBoolean(key(context, KEY_APP_ACCENT_GLOW), appAccentGlow)
+        .putBoolean(key(context, KEY_VELOCITY_TILT), velocityTilt)
         .putInt(key(context, KEY_CARD_ELEVATION), elevation)
         .putInt(key(context, KEY_SURFACE_ALPHA), alpha)
         .putInt(key(context, KEY_GLASS_OPACITY), glassOpacity)
@@ -595,14 +735,77 @@ public final class Alch3myRecentsPrefs {
     editor.apply();
   }
 
-  public static String nextLayout(Context context) {
-    String current = getString(context, KEY_LAYOUT, LAYOUT_COVERFLOW);
-    for (int i = 0; i < LAYOUTS.length; i++) {
-      if (LAYOUTS[i].equals(current)) {
-        return LAYOUTS[(i + 1) % LAYOUTS.length];
+  public static String randomize(Context context) {
+    ThreadLocalRandom rng = ThreadLocalRandom.current();
+    String currentLayout = getString(context, KEY_LAYOUT, LAYOUT_COVERFLOW);
+    int dynamicCount = Math.max(1, LAYOUTS.length - 1);
+    String layout = LAYOUTS[rng.nextInt(dynamicCount)];
+    if (layout.equals(currentLayout) && dynamicCount > 1) {
+      layout = LAYOUTS[(rng.nextInt(dynamicCount - 1) + 1) % dynamicCount];
+      if (layout.equals(currentLayout)) {
+        layout = LAYOUTS[0].equals(currentLayout) ? LAYOUTS[1] : LAYOUTS[0];
       }
     }
-    return LAYOUT_COVERFLOW;
+
+    String enterAnim = ENTER_ANIMS[1 + rng.nextInt(ENTER_ANIMS.length - 1)];
+    String glassTint = GLASS_TINTS[rng.nextInt(GLASS_TINTS.length)];
+    int glassOpacity = 48 + rng.nextInt(9) * 5;
+    int cornerRadius = 14 + rng.nextInt(13) * 2;
+    int borderWidth = 1 + rng.nextInt(3);
+    boolean borderGlow = rng.nextInt(100) < 80;
+    boolean appAccentGlow = borderGlow && rng.nextBoolean();
+    boolean sheen = rng.nextInt(100) < 75;
+    boolean reflection = rng.nextInt(100) < 65;
+    boolean aurora = rng.nextInt(100) < 75;
+    boolean velocityTilt = rng.nextInt(100) < 85;
+    int blurRadius = (2 + rng.nextInt(7)) * 10;
+    int dim = 25 + rng.nextInt(7) * 5;
+    int depth = 70 + rng.nextInt(14) * 5;
+    int cardScale = 94 + rng.nextInt(7) * 2;
+    int shadowDepth = 55 + rng.nextInt(11) * 5;
+    boolean useCustomAccent = rng.nextInt(100) < 60;
+    int customAccent = RANDOM_ACCENTS[rng.nextInt(RANDOM_ACCENTS.length)];
+
+    getPreferences(context)
+        .edit()
+        .putString(key(context, KEY_LAYOUT), layout)
+        .putString(key(context, KEY_ENTER_ANIM), enterAnim)
+        .putString(key(context, KEY_GLASS_TINT), glassTint)
+        .putInt(key(context, KEY_GLASS_OPACITY), glassOpacity)
+        .putInt(key(context, KEY_SURFACE_ALPHA), glassOpacity)
+        .putInt(key(context, KEY_CORNER_RADIUS), cornerRadius)
+        .putInt(key(context, KEY_TASK_CORNER_RADIUS), cornerRadius)
+        .putInt(key(context, KEY_BORDER_WIDTH), borderWidth)
+        .putBoolean(key(context, KEY_BORDER_GLOW), borderGlow)
+        .putBoolean(key(context, KEY_APP_ACCENT_GLOW), appAccentGlow)
+        .putBoolean(key(context, KEY_SHEEN), sheen)
+        .putBoolean(key(context, KEY_REFLECTION), reflection)
+        .putBoolean(key(context, KEY_AURORA), aurora)
+        .putBoolean(key(context, KEY_VELOCITY_TILT), velocityTilt)
+        .putInt(key(context, KEY_BLUR_RADIUS), blurRadius)
+        .putInt(key(context, KEY_DIM), dim)
+        .putInt(key(context, KEY_SCRIM_OPACITY), dim)
+        .putInt(key(context, KEY_DEPTH), depth)
+        .putInt(key(context, KEY_CARD_SCALE), cardScale)
+        .putInt(key(context, KEY_SHADOW_DEPTH), shadowDepth)
+        .putString(
+            key(context, KEY_COLOR_SOURCE),
+            useCustomAccent ? COLOR_SOURCE_CUSTOM : COLOR_SOURCE_MONET)
+        .putInt(key(context, KEY_CUSTOM_ACCENT), customAccent)
+        .apply();
+
+    return layoutLabel(context, layout) + " \u00b7 " + glassTintLabel(context, glassTint);
+  }
+
+  public static String nextLayout(Context context) {
+    String current = getString(context, KEY_LAYOUT, LAYOUT_COVERFLOW);
+    int start = Arrays.asList(LAYOUTS).indexOf(current);
+    Set<String> favorites = getFavoriteLayouts(context);
+    for (int i = 1; i < LAYOUTS.length; i++) {
+      String next = LAYOUTS[(start + i + LAYOUTS.length) % LAYOUTS.length];
+      if (favorites.isEmpty() || favorites.contains(next)) return next;
+    }
+    return current;
   }
 
   public static String layoutLabel(Context context, String layout) {
@@ -616,8 +819,34 @@ public final class Alch3myRecentsPrefs {
     return context.getString(R.string.alch3my_recents_layout_coverflow);
   }
 
+  public static String glassTintLabel(Context context, String glassTint) {
+    String[] values =
+        context.getResources().getStringArray(R.array.alch3my_recents_glass_tint_values);
+    String[] labels =
+        context.getResources().getStringArray(R.array.alch3my_recents_glass_tint_entries);
+    for (int i = 0; i < values.length && i < labels.length; i++) {
+      if (values[i].equals(glassTint)) {
+        return labels[i];
+      }
+    }
+    return glassTint;
+  }
+
+  private static final int[] RANDOM_ACCENTS = {
+    0xffa378ff,
+    0xff00e5ff,
+    0xffff5c8a,
+    0xff4ee6a8,
+    0xffffb74d,
+    0xff6ea8fe,
+    0xffe066ff,
+    0xffff6e40,
+    0xff26c6da,
+    0xffb2ff59
+  };
+
   private static final String[] PRESETS = {
-    PRESET_ARCANE, PRESET_FROSTED, PRESET_CYBER, PRESET_MINIMAL, PRESET_STOCK
+    PRESET_ARCANE, PRESET_FROSTED, PRESET_CYBER, PRESET_MINIMAL, PRESET_STOCK, PRESET_LIGHT
   };
   private static final String[] COLOR_SOURCES = {COLOR_SOURCE_MONET, COLOR_SOURCE_CUSTOM};
   private static final String[] THEME_MODES = {THEME_SYSTEM, THEME_DARK, THEME_LIGHT, THEME_AMOLED};

@@ -37,6 +37,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.animation.addListener
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.updateLayoutParams
 import com.android.app.animation.Interpolators
 import com.android.launcher3.Flags
@@ -132,6 +133,7 @@ constructor(
     var modalAlpha by MultiPropertyDelegate(multiValueAlpha, Alpha.Modal)
     var flexSplitAlpha by MultiPropertyDelegate(multiValueAlpha, Alpha.FlexSplit)
     var settledProgressAlpha by MultiPropertyDelegate(multiValueAlpha, Alpha.SettledProgress)
+    private var headerAlpha by MultiPropertyDelegate(multiValueAlpha, Alpha.Header)
 
     private val viewTranslationX: MultiPropertyFactory<View> =
         MultiPropertyFactory(this, VIEW_TRANSLATE_X, INDEX_COUNT_TRANSLATION, SUM_AGGREGATOR)
@@ -142,6 +144,26 @@ constructor(
     private var isShowingLockIcon = false
     private var defaultArrowDrawable: Drawable? = null
     private var defaultArrowTint: ColorStateList? = null
+
+    private var header: Header? = null
+
+    private var wantedHeader: Header? = null
+
+    private var headerAmount = 0f
+        set(value) {
+            field = value
+            applyHeader()
+        }
+
+    private var headerFit = 1f
+    private var stockTitleColors: ColorStateList? = null
+
+    private val collapsedTitleTranslationX: Float
+        get() {
+            if (header?.showIcon != false) return 0f
+            val moved = (appIconSize + appNameHorizontalMarginCollapsed).toFloat()
+            return if (isLayoutRtl) moved else -moved
+        }
 
     // Width showing only the app icon and arrow. Max width should not be set to less than
     // this.
@@ -252,6 +274,7 @@ constructor(
         menuAnchorView = findViewById(R.id.icon_view_menu_anchor)
         defaultArrowDrawable = iconArrowView?.drawable
         defaultArrowTint = iconArrowView?.imageTintList
+        stockTitleColors = appTitle?.textColors
     }
 
     fun setText(text: CharSequence?) {
@@ -269,7 +292,8 @@ constructor(
         currentIconDrawableHash = icon.hashCode()
     }
 
-    override fun getMinimumWidth(): Int = min(maxWidth, collapsedMenuDefaultWidth)
+    override fun getMinimumWidth(): Int =
+        min(maxWidth, if (header == null) collapsedMenuDefaultWidth else headerWidth())
 
     fun setIconOrientation(orientationState: RecentsOrientedState) {
         val orientationHandler = orientationState.orientationHandler
@@ -288,6 +312,7 @@ constructor(
 
         // Layout Params for the Menu View (this)
         val iconMenuParams = layoutParams as LayoutParams
+        updateHeader()
         iconMenuParams.width = getChipWidth()
         iconMenuParams.height = expandedMenuDefaultHeight
         orientationHandler.setIconAppChipMenuParams(
@@ -297,6 +322,8 @@ constructor(
             iconMenuMarginTopStart,
         )
         layoutParams = iconMenuParams
+
+        if (header != null) applyHeader()
 
         // Layout params for the background
         val collapsedBackgroundBounds = getCollapsedBackgroundLtrBounds()
@@ -316,6 +343,7 @@ constructor(
                         mRtlAppliedOutlineBounds,
                         resources.getDimension(R.dimen.app_chip_round_corner_radius),
                     )
+                    outline.alpha = 1f - headerAmount
                 }
             }
 
@@ -374,7 +402,7 @@ constructor(
      * @return The calculated width available for the collapsed text (app name).
      */
     private fun calculateCollapsedTextWidth(width: Int): Int {
-        val collapsedTextWidth =
+        var collapsedTextWidth =
             (width -
                 iconViewMarginStart -
                 appIconSize -
@@ -382,7 +410,14 @@ constructor(
                 appNameHorizontalMarginCollapsed -
                 arrowMarginEnd)
 
-        val spaceLeftForText = maxWidth - minWidthAllowed
+        var spaceLeftForText = maxWidth - minWidthAllowed
+        header?.let {
+            val free =
+                (if (isShowingLockIcon) 0 else arrowSize) +
+                    (if (it.showIcon) 0 else appIconSize + appNameHorizontalMarginCollapsed)
+            collapsedTextWidth += free
+            spaceLeftForText += free
+        }
         return minOf(collapsedTextWidth, spaceLeftForText).coerceAtLeast(0)
     }
 
@@ -466,6 +501,7 @@ constructor(
                     ObjectAnimator.ofFloat(appTitle, TRANSLATION_X, textTranslationXWithRtl),
                     ObjectAnimator.ofFloat(iconArrowView, TRANSLATION_X, arrowTranslationWithRtl),
                 )
+            if (header != null) expandAnimators.add(headerAnimator(0f))
             if (!isShowingLockIcon) {
                 expandAnimators.add(ObjectAnimator.ofFloat(iconArrowView, SCALE_Y, -1f))
             }
@@ -496,9 +532,14 @@ constructor(
                     expandedTextClipAnim,
                     backgroundAnimator,
                     ObjectAnimator.ofFloat(iconView, getScaleProperty(), 1f),
-                    ObjectAnimator.ofFloat(appTitle, TRANSLATION_X, 0f),
+                    ObjectAnimator.ofFloat(
+                        appTitle,
+                        TRANSLATION_X,
+                        collapsedTitleTranslationX,
+                    ),
                     ObjectAnimator.ofFloat(iconArrowView, TRANSLATION_X, 0f),
                 )
+            if (header != null) collapseAnimators.add(headerAnimator(1f))
             if (!isShowingLockIcon) {
                 collapseAnimators.add(ObjectAnimator.ofFloat(iconArrowView, SCALE_Y, 1f))
             }
@@ -518,7 +559,10 @@ constructor(
                     focusBorderAnimator.setBorderVisibility(visible = false, animated = false)
                 }
                 when (status) {
-                    AppChipStatus.Expanded -> updateChipSize()
+                    AppChipStatus.Expanded -> {
+                        if (header != null) (parent as? TaskView)?.setAlch3myMenuOpen(true)
+                        updateChipSize()
+                    }
                     // Disable marquee before chip is collapsed
                     AppChipStatus.Collapsed -> enableMarquee(false)
                 }
@@ -526,7 +570,11 @@ constructor(
             onEnd = {
                 if (isFocused) animateFocusBorder(isAppearing = true)
                 when (status) {
-                    AppChipStatus.Collapsed -> updateChipSize()
+                    AppChipStatus.Collapsed -> {
+                        updateChipSize()
+                        updateHeaderSize()
+                        (parent as? TaskView)?.setAlch3myMenuOpen(false)
+                    }
                     // Enable marquee after chip is fully expanded
                     AppChipStatus.Expanded -> enableMarquee(true)
                 }
@@ -677,6 +725,143 @@ constructor(
             arrow.imageTintList = defaultArrowTint
             arrow.scaleY = if (status == AppChipStatus.Expanded) -1f else 1f
         }
+        if (header != null) {
+            if (status == AppChipStatus.Collapsed) updateHeaderSize()
+            applyHeader()
+        }
+    }
+
+    private class Header(val showIcon: Boolean, val showTitle: Boolean, val color: Int) {
+        val isEmpty: Boolean
+            get() = !showIcon && !showTitle
+    }
+
+    fun setAlch3myHeader(showIcon: Boolean, showTitle: Boolean, color: Int) {
+        val old = wantedHeader
+        if (
+            old != null &&
+                old.showIcon == showIcon &&
+                old.showTitle == showTitle &&
+                old.color == color
+        ) {
+            return
+        }
+        wantedHeader = Header(showIcon, showTitle, color)
+        updateHeader()
+    }
+
+    fun setAlch3myHeaderScale(fit: Float) {
+        if (header == null || headerFit == fit || fit <= 0f) return
+        headerFit = fit
+        if (status == AppChipStatus.Collapsed) updateHeaderSize()
+        applyHeader()
+    }
+
+    fun resetAlch3myHeader() {
+        if (wantedHeader == null) return
+        wantedHeader = null
+        cancelInProgressAnimations()
+        updateHeader()
+    }
+
+    private fun updateHeader() {
+        val new = if (isLayoutNaturalToLauncher) wantedHeader else null
+        if (header === new) return
+        header = new
+        if (new == null) {
+            headerFit = 1f
+            headerAmount = 0f
+            scaleX = 1f
+            scaleY = 1f
+            if (isLayoutNaturalToLauncher) {
+                pivotX = 0f
+                pivotY = 0f
+            }
+        }
+        if (status == AppChipStatus.Expanded) return
+        updateHeaderSize()
+        appTitle?.translationX = collapsedTitleTranslationX
+        if (new != null) headerAmount = 1f
+    }
+
+    private fun headerScale() =
+        (HEADER_ICON_DP / (HEADER_CHIP_ICON_DP * headerFit)).coerceIn(1f, HEADER_MAX_SCALE)
+
+    private fun headerWidth(): Int {
+        val density = resources.displayMetrics.density
+        val width = (HEADER_WIDTH_DP * density).toInt()
+        val cardWidth = (parent as? View)?.width ?: 0
+        if (cardWidth <= 0) return width
+        return min(width, (cardWidth / headerScale() - HEADER_ROOM_DP * density).toInt())
+    }
+
+    private fun headerAnimator(amount: Float): Animator =
+        ValueAnimator.ofFloat(headerAmount, amount).apply {
+            addUpdateListener { headerAmount = it.animatedValue as Float }
+        }
+
+    private fun updateHeaderSize() {
+        val title = appTitle ?: return
+        val arrow = iconArrowView ?: return
+        if (!isLayoutNaturalToLauncher) return
+        val bounds = getCollapsedBackgroundLtrBounds()
+        val textWidth = calculateCollapsedTextWidth(bounds.width())
+        if (title.layoutParams.width != textWidth) {
+            title.updateLayoutParams { width = textWidth }
+        }
+        val arrowParams = arrow.layoutParams as LayoutParams
+        val arrowStart = bounds.right - arrowMarginEnd - arrowSize
+        if (arrowParams.marginStart != arrowStart) {
+            arrowParams.marginStart = arrowStart
+            arrow.layoutParams = arrowParams
+        }
+        val chipWidth = getChipWidth()
+        if (layoutParams.width != chipWidth) updateLayoutParams { width = chipWidth }
+        if (backgroundRelativeLtrLocation != bounds) {
+            backgroundRelativeLtrLocation.set(bounds)
+            invalidateOutline()
+        }
+    }
+
+    private fun applyHeader() {
+        val amount = headerAmount
+        val stock = 1f - amount
+        background?.mutate()?.alpha = (255 * stock).toInt()
+        iconArrowView?.alpha = if (isShowingLockIcon) 1f else stock
+        val header = header
+        iconView?.alpha = if (header?.showIcon == false) stock else 1f
+        appTitle?.alpha = if (header?.showTitle == false) stock else 1f
+        appTitle?.let { title ->
+            val stockColors = stockTitleColors ?: return@let
+            if (header == null || amount == 0f) {
+                title.setTextColor(stockColors)
+            } else {
+                title.setTextColor(
+                    ColorUtils.blendARGB(stockColors.defaultColor, header.color, amount)
+                )
+            }
+        }
+        headerAlpha = if (header?.isEmpty == true && !isShowingLockIcon) stock else 1f
+        val density = resources.displayMetrics.density
+        viewTranslationY[INDEX_HEADER_TRANSLATION].value = -HEADER_RISE_DP * density * amount
+        invalidateOutline()
+        if (header == null) return
+        val scale = menuScale + (headerScale() - menuScale) * amount
+        val iconCenter = backgroundMarginTopStart + iconViewMarginStart + appIconSize / 2f
+        pivotX = if (isLayoutRtl) layoutParams.width - iconCenter else iconCenter
+        pivotY = backgroundMarginTopStart + collapsedMenuDefaultHeight / 2f
+        scaleX = scale
+        scaleY = scale
+    }
+
+    val menuScale: Float
+        get() = if (header == null) 1f else 1f / headerFit
+
+    fun placeForMenu(block: () -> Unit) {
+        val amount = headerAmount
+        if (amount != 0f) headerAmount = 0f
+        block()
+        if (amount != 0f) headerAmount = amount
     }
 
     enum class AppChipStatus {
@@ -706,10 +891,21 @@ constructor(
             /** Used to hide the app chip for 90:10 flex split. */
             FlexSplit,
             SettledProgress,
+            Header,
         }
 
         private const val INDEX_SPLIT_TRANSLATION = 0
         private const val INDEX_MENU_TRANSLATION = 1
-        private const val INDEX_COUNT_TRANSLATION = 2
+        private const val INDEX_HEADER_TRANSLATION = 2
+        private const val INDEX_COUNT_TRANSLATION = 3
+
+        private const val HEADER_ICON_DP = 20f
+        private const val HEADER_CHIP_ICON_DP = 24f
+        private const val HEADER_MAX_SCALE = 1.35f
+        private const val HEADER_WIDTH_DP = 200f
+
+        private const val HEADER_ROOM_DP = 20f
+
+        private const val HEADER_RISE_DP = 10f
     }
 }

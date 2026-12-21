@@ -167,6 +167,13 @@ public final class FallbackActivityInterface extends
     }
 
     @Override
+    public boolean isSeparateOverviewShowing() {
+        RecentsActivity activity = getCreatedContainer();
+        return activity != null && activity.hasBeenResumed()
+                && activity.getStateManager().getState().isInOverview();
+    }
+
+    @Override
     public boolean switchToRecentsIfVisible(Animator.AnimatorListener animatorListener) {
         return false;
     }

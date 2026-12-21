@@ -302,6 +302,8 @@ public abstract class AbsSwipeUpHandler<
 
     public static final long RECENTS_ATTACH_DURATION = 300;
 
+    private static final long ALCH3MY_LANDING_DURATION = 220;
+
     private static final float MAX_QUICK_SWITCH_RECENTS_SCALE_PROGRESS = 0.07f;
 
     // Controls task thumbnail splash's reveal animation after landing on a task from quickswitch.
@@ -778,6 +780,7 @@ public abstract class AbsSwipeUpHandler<
             return;
         }
         mRecentsView.onGestureAnimationStart(groupedTaskInfo);
+        prepareAlch3myRecents();
         TaskView currentPageTaskView = mRecentsView.getCurrentPageTaskView();
         if (currentPageTaskView != null) {
             mPreviousTaskViewType = currentPageTaskView.getType();
@@ -815,6 +818,13 @@ public abstract class AbsSwipeUpHandler<
         };
     }
 
+    private void prepareAlch3myRecents() {
+        GestureEndTarget endTarget = mGestureState.getEndTarget();
+        if (endTarget == null ? mHasMotionEverBeenPaused : endTarget == RECENTS) {
+            mRecentsView.prepareAlch3myRecentsPresentation();
+        }
+    }
+
     private void maybeUpdateRecentsAttachedState() {
         maybeUpdateRecentsAttachedState(/* animate= */ true);
     }
@@ -846,6 +856,7 @@ public abstract class AbsSwipeUpHandler<
         if (mRecentsView == null) {
             return;
         }
+        prepareAlch3myRecents();
 
         boolean isGestureMode =
                 mDeviceState.isFullyGesturalNavMode() || mGestureState.isTrackpadGesture();
@@ -868,6 +879,9 @@ public abstract class AbsSwipeUpHandler<
         } else if (runningTaskTarget != null && isNotInRecents(runningTaskTarget)) {
             // The window is going away so make sure recents is always visible in this case.
             recentsAttachedToAppWindow = true;
+            if (!mIsLikelyToStartNewTask) {
+                mRecentsView.prepareAlch3myRecentsPresentation();
+            }
         } else {
             recentsAttachedToAppWindow = mHasMotionEverBeenPaused || mIsLikelyToStartNewTask;
         }
@@ -878,6 +892,11 @@ public abstract class AbsSwipeUpHandler<
                     /* animate= */ false,
                     /*updateRunningTaskAlpha= */ true);
             return;
+        }
+
+        if (!recentsAttachedToAppWindow && mAnimationFactory.isRecentsAttachedToAppWindow()
+                && mRecentsView.hidesStockCardsAtOnce()) {
+            animate = false;
         }
 
         if (moveRunningTask && !mAnimationFactory.hasRecentsEverAttachedToAppWindow()
@@ -1687,6 +1706,9 @@ public abstract class AbsSwipeUpHandler<
                 if (!mGestureState.isHandlingAtomicEvent() || isScrolling) {
                     duration = Math.max(duration, mRecentsView.getScroller().getDuration());
                 }
+                if (mRecentsView.isAlch3myRecentsEnabled()) {
+                    duration = Math.max(duration, ALCH3MY_LANDING_DURATION);
+                }
             }
             SystemUiProxy.INSTANCE.get(mContext).updateContextualEduStats(
                     mGestureState.isTrackpadGesture(), GestureType.OVERVIEW);
@@ -2086,6 +2108,13 @@ public abstract class AbsSwipeUpHandler<
                         mGestureState.getEndTarget(),
                         mRemoteTargetHandles,
                         mGestureState.isHandlingAtomicEvent());
+                if (mGestureState.getEndTarget() == RECENTS
+                        && mRecentsView.isAlch3myRecentsEnabled()) {
+                    ValueAnimator applyLanding = ValueAnimator.ofFloat(0f, 1f);
+                    applyLanding.addUpdateListener(anim -> applyScrollAndTransform());
+                    animatorSet.play(applyLanding);
+                }
+                screenshotForAlch3myRecents();
             }
             animatorSet.setDuration(duration).setInterpolator(interpolator);
             animatorSet.start();
@@ -2539,6 +2568,29 @@ public abstract class AbsSwipeUpHandler<
         }
     }
 
+    private void screenshotForAlch3myRecents() {
+        if (mGestureState.getEndTarget() != RECENTS || !mRecentsView.isAlch3myRecentsEnabled()
+                || !hasTargets() || mRecentsAnimationController == null) {
+            return;
+        }
+        RecentsAnimationController controller = mRecentsAnimationController;
+        int[] taskIds = mGestureState.getRunningTaskIds(mIsSwipeForSplit);
+        UI_HELPER_EXECUTOR.execute(() -> {
+            HashMap<Integer, ThumbnailData> snapshots = new HashMap<>();
+            for (int id : taskIds) {
+                ThumbnailData snapshot = controller.screenshotTask(id);
+                if (snapshot != null && snapshot.getThumbnail() != null) {
+                    snapshots.put(id, snapshot);
+                }
+            }
+            MAIN_EXECUTOR.execute(() -> {
+                if (!mAnimationCanceled && !mStateCallback.hasStates(STATE_HANDLER_INVALIDATED)) {
+                    mTaskSnapshotCache.putAll(snapshots);
+                }
+            });
+        });
+    }
+
     protected void switchToScreenshot() {
         if (!hasTargets()) {
             // If there are no targets, then we don't need to capture anything
@@ -2589,6 +2641,9 @@ public abstract class AbsSwipeUpHandler<
             // Capture the screenshot before finishing the transition to home or quickswitching to
             // ensure it's taken in the correct orientation, but no need to update the thumbnail.
             return;
+        }
+        if (mGestureState.getEndTarget() == RECENTS && !mTaskSnapshotCache.isEmpty()) {
+            mRecentsView.setAlch3myCachedThumbnails(new HashMap<>(mTaskSnapshotCache));
         }
     }
 
@@ -3128,6 +3183,9 @@ public abstract class AbsSwipeUpHandler<
                 }
                 taskViewSimulator.apply(transformParams);
             }
+        }
+        if (notSwipingToHome && mRecentsView != null) {
+            mRecentsView.onAlch3myWindowMoved(mRemoteTargetHandles);
         }
     }
 

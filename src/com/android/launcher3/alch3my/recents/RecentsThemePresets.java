@@ -14,6 +14,18 @@ public final class RecentsThemePresets {
   private RecentsThemePresets() {}
 
   public static RecentsThemeSpec resolve(Context context) {
+    return resolve(context, false, false);
+  }
+
+  public static RecentsThemeSpec resolveForRecents(Context context) {
+    return resolve(
+        context,
+        RecentsConditions.areEffectsCalm(context),
+        RecentsConditions.isScreenReaderOn(context));
+  }
+
+  private static RecentsThemeSpec resolve(
+      Context context, boolean calm, boolean screenReader) {
     Alch3myRecentsPrefs.ensureRuntimeDefaults(context);
     String preset =
         Alch3myRecentsPrefs.getString(
@@ -72,6 +84,14 @@ public final class RecentsThemePresets {
     String enterAnim =
         Alch3myRecentsPrefs.getString(
             context, Alch3myRecentsPrefs.KEY_ENTER_ANIM, Alch3myRecentsPrefs.ENTER_ANIM_FLIP_IN);
+    if (screenReader) {
+      if (!layout.equals(Alch3myRecentsPrefs.LAYOUT_GRID)) {
+        layout = Alch3myRecentsPrefs.LAYOUT_SWIPE;
+      }
+      if (!enterAnim.equals(Alch3myRecentsPrefs.ENTER_ANIM_NONE)) {
+        enterAnim = Alch3myRecentsPrefs.ENTER_ANIM_FADE;
+      }
+    }
     String glassTint =
         Alch3myRecentsPrefs.getString(
             context,
@@ -102,7 +122,9 @@ public final class RecentsThemePresets {
         text,
         scrimColor,
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_SCRIM_OPACITY, defaultScrim),
-        Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_BLUR_RADIUS, defaultBlur),
+        calm
+            ? 0
+            : Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_BLUR_RADIUS, defaultBlur),
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_CORNER_RADIUS, defaultRadius),
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_BORDER_WIDTH, defaultBorder),
         surfaceAlpha,
@@ -118,21 +140,32 @@ public final class RecentsThemePresets {
         layout,
         enterAnim,
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_ANIM_SPEED, 100) / 100f,
-        Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_BOUNCE, 35) / 100f,
-        Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_DEPTH, 100) / 100f,
+        screenReader
+            ? 0f
+            : Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_BOUNCE, 35) / 100f,
+        screenReader
+            ? 0f
+            : Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_DEPTH, 100) / 100f,
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_STAGGER, true),
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_ZOOM_OPEN, true),
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_HAPTICS, true),
         glassTint,
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_GLASS_OPACITY, 60) / 100f,
-        Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_SHEEN, true),
-        Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_REFLECTION, true),
+        !calm
+            && Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_SHEEN, true),
+        !calm
+            && Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_REFLECTION, true),
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_SHADOW_DEPTH, 85) / 100f,
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_CARD_SCALE, 100) / 100f,
         Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_DIM, 40) / 100f,
-        Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_AURORA, true),
-        Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_NEWEST_RIGHT, false),
-        Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_FOCUS_PREVIOUS, true),
+        !calm
+            && Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_AURORA, true),
+        !screenReader
+            && Alch3myRecentsPrefs.getBoolean(
+                context, Alch3myRecentsPrefs.KEY_NEWEST_RIGHT, false),
+        !screenReader
+            && Alch3myRecentsPrefs.getBoolean(
+                context, Alch3myRecentsPrefs.KEY_FOCUS_PREVIOUS, true),
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_SHOW_CLEAR_ALL, true),
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_SHOW_APP_PREVIEWS, true),
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_LOW_RES, false),
@@ -141,7 +174,19 @@ public final class RecentsThemePresets {
         actionStyle,
         infoStyle,
         infoPlacement,
-        actionOrder);
+        actionOrder,
+        !screenReader
+            && Alch3myRecentsPrefs.getBoolean(
+                context, Alch3myRecentsPrefs.KEY_INVERT_SWIPE, false),
+        Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_APP_ACCENT_GLOW, false),
+        !screenReader
+            && Alch3myRecentsPrefs.getBoolean(
+                context, Alch3myRecentsPrefs.KEY_VELOCITY_TILT, true),
+        !screenReader
+            && Alch3myRecentsPrefs.getBoolean(
+                context, Alch3myRecentsPrefs.KEY_PULL_DOWN_CLEAR_ALL, false),
+        Alch3myRecentsPrefs.getBoolean(
+            context, Alch3myRecentsPrefs.KEY_QUICK_LAYOUT_SWITCHER, true));
   }
 
   private static int monetAccent(Context context, int fallback) {

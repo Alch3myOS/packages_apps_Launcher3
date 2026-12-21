@@ -37,6 +37,16 @@ class HighResLoadingState : HighResLoadingStateNotifier {
             updateState()
         }
 
+    var preferLowRes = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateState()
+        }
+
+    val isLowResForced: Boolean
+        get() = preferLowRes && !forceHighResThumbnails
+
     var isEnabled: Boolean = false
         private set
 
@@ -56,7 +66,7 @@ class HighResLoadingState : HighResLoadingStateNotifier {
 
     private fun updateState() {
         val prevState = isEnabled
-        isEnabled = forceHighResThumbnails || (visible && !flingingFast)
+        isEnabled = forceHighResThumbnails || (visible && !flingingFast && !preferLowRes)
         if (prevState != isEnabled) {
             for (callback in callbacks) {
                 callback.onHighResLoadingStateChanged(isEnabled)

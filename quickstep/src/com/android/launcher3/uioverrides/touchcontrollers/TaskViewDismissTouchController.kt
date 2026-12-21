@@ -16,6 +16,7 @@
 package com.android.launcher3.uioverrides.touchcontrollers
 
 import android.content.Context
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.util.Log
 import android.view.MotionEvent
@@ -55,6 +56,7 @@ import com.android.quickstep.views.TaskView
 import com.google.android.msdl.data.model.MSDLToken
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.max
 
 /** Touch controller for handling task view card dismiss swipes */
 class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
@@ -96,6 +98,11 @@ class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
     private var canInterceptTouch = false
     private var isDismissing = false
     private var allowDetach = true
+
+    private var isSideways = false
+    private var side = 1f
+    private var downX = 0f
+    private val turn = Matrix()
 
     init {
         container.getStateManager().addStateListener(stateListener)
@@ -162,12 +169,22 @@ class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
         return detector.isDraggingState && wasInitialTouchUp
     }
 
-    override fun onControllerTouchEvent(ev: MotionEvent?): Boolean = detector.onTouchEvent(ev)
+    override fun onControllerTouchEvent(ev: MotionEvent): Boolean {
+        if (!isSideways) return detector.onTouchEvent(ev)
+        if (!detector.isDraggingState && ev.x != downX) side = if (ev.x > downX) 1f else -1f
+        turn.setValues(floatArrayOf(0f, 1f, 0f, -side, 0f, (1f + side) * downX, 0f, 0f, 1f))
+        val turned = MotionEvent.obtain(ev)
+        turned.transform(turn)
+        return detector.onTouchEvent(turned).also { turned.recycle() }
+    }
 
     private fun onActionDown(ev: MotionEvent): Boolean {
         if (!canInterceptTouch(ev)) {
             return false
         }
+        isSideways = recentsView.isAlch3mySwipeVertical()
+        side = 1f
+        downX = ev.x
         val taskBeingDragged =
             recentsView.taskViews.firstOrNull {
                 recentsView.isTaskViewVisible(it) && container.dragLayer.isEventOverView(it, ev)
@@ -209,10 +226,17 @@ class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
         taskBeingDragged.getThumbnailBounds(tempTaskThumbnailBounds, relativeToDragLayer = true)
         dismissLength =
             ceil(
-                    recentsView.pagedOrientationHandler.getTaskDismissLength(
-                        secondaryLayerDimension,
-                        tempTaskThumbnailBounds,
-                    ) / RECENTS_SCALE_ON_DISMISS_SUCCESS
+                    (if (isSideways) {
+                        max(
+                            tempTaskThumbnailBounds.right,
+                            container.dragLayer.width - tempTaskThumbnailBounds.left,
+                        )
+                    } else {
+                        recentsView.pagedOrientationHandler.getTaskDismissLength(
+                            secondaryLayerDimension,
+                            tempTaskThumbnailBounds,
+                        )
+                    }) / RECENTS_SCALE_ON_DISMISS_SUCCESS
                 )
                 .toInt()
         verticalFactor = recentsView.pagedOrientationHandler.getTaskDismissVerticalDirection()
@@ -225,6 +249,7 @@ class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
     override fun onDragStart(start: Boolean, startDisplacement: Float) {
         val taskBeingDragged = taskBeingDragged ?: return
         debugLog(TAG, "Handling touch event.")
+        if (isSideways) taskBeingDragged.setAlch3mySideways(side)
 
         initialDisplacement =
             taskBeingDragged.secondaryDismissTranslationProperty.get(taskBeingDragged)

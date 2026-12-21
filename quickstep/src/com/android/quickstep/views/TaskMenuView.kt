@@ -47,6 +47,7 @@ import com.android.launcher3.views.BaseDragLayer
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler
 import com.android.quickstep.util.TaskCornerRadius
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Contains options for a recent task when long-pressing its icon. */
@@ -186,10 +187,12 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
 
         // Get Position
         val deviceProfile = recentsViewContainer.deviceProfile
-        recentsViewContainer.dragLayer.getDescendantRectRelativeToSelf(
-            iconView.findViewById(R.id.icon_view_menu_anchor),
-            tempRect,
-        )
+        iconView.placeForMenu {
+            recentsViewContainer.dragLayer.getDescendantRectRelativeToSelf(
+                iconView.findViewById(R.id.icon_view_menu_anchor),
+                tempRect,
+            )
+        }
         val insets = recentsViewContainer.dragLayer.insets
         val params = layoutParams as BaseDragLayer.LayoutParams
         params.width =
@@ -200,8 +203,8 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         params.gravity =
             if (orientationHandler.isLayoutNaturalToLauncher) Gravity.START else Gravity.LEFT
         layoutParams = params
-        scaleX = taskView.scaleX
-        scaleY = taskView.scaleY
+        scaleX = taskView.scaleX * iconView.menuScale
+        scaleY = taskView.scaleY * iconView.menuScale
 
         // Set divider spacing
         val divider = ShapeDrawable(RectShape())
@@ -303,7 +306,21 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
     }
 
     private fun TaskView.isOnGridBottomRow(): Boolean =
-        (recentsViewContainer.getOverviewPanel<View>() as RecentsView<*, *>).isOnGridBottomRow(this)
+        isInAlch3myGrid ||
+            (recentsViewContainer.getOverviewPanel<View>() as RecentsView<*, *>).isOnGridBottomRow(
+                this
+            )
+
+    private val isInAlch3myGrid: Boolean
+        get() =
+            (recentsViewContainer.getOverviewPanel<View>() as RecentsView<*, *>).isAlch3myGrid()
+
+    private fun getAlch3myGridTranslationX(): Float {
+        val padding = resources.getDimensionPixelSize(R.dimen.task_menu_edge_padding).toFloat()
+        val screenWidth = recentsViewContainer.dragLayer.width.toFloat()
+        return if (isLayoutRtl) min(screenWidth + translationX - width - padding, 0f)
+        else max(translationX + width + padding - screenWidth, 0f)
+    }
 
     private fun closeComplete() {
         mIsOpen = false
@@ -391,7 +408,7 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
             ObjectAnimator.ofFloat(
                 iconView.getMenuTranslationY(),
                 MultiPropertyFactory.MULTI_PROPERTY_VALUE,
-                if (closing) 0f else additionalTranslationY,
+                if (closing) 0f else additionalTranslationY * iconView.menuScale,
             )
         menuTranslationYAnim.interpolator = Interpolators.EMPHASIZED
         animatorBuilder.with(menuTranslationYAnim)
@@ -414,6 +431,8 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
                         0.0,
                     )
                     .toFloat()
+        } else if (isInAlch3myGrid) {
+            additionalTranslationX = getAlch3myGridTranslationX()
         }
 
         val translationXMargin = orientationHandler.getAppChipMenuMarginX(iconView, isLayoutRtl)
@@ -431,7 +450,7 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
             ObjectAnimator.ofFloat(
                 iconView.getMenuTranslationX(),
                 MultiPropertyFactory.MULTI_PROPERTY_VALUE,
-                if (closing) 0f else -additionalTranslationX,
+                if (closing) 0f else -additionalTranslationX * iconView.menuScale,
             )
         menuTranslationXAnim.interpolator = Interpolators.EMPHASIZED
         animatorBuilder.with(menuTranslationXAnim)

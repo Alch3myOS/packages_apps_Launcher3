@@ -22,9 +22,12 @@ import static com.android.launcher3.util.OverviewReleaseFlags.enablePredictiveBa
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.SystemProperties;
+
 import androidx.core.graphics.ColorUtils;
+
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.LauncherUiState;
 import com.android.launcher3.R;
@@ -32,229 +35,255 @@ import com.android.launcher3.alch3my.recents.Alch3myRecentsPrefs;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
+import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.ScrimColors;
 import com.android.quickstep.fallback.RecentsStateUtilsKt;
 import com.android.quickstep.util.LayoutUtils;
 import com.android.quickstep.views.RecentsView;
 
-/** Definition for overview state */
+/**
+ * Definition for overview state
+ */
 public class OverviewState extends LauncherState {
 
-  private static final int OVERVIEW_SLIDE_IN_DURATION = 380;
-  private static final int OVERVIEW_POP_IN_DURATION = 250;
-  private static final int OVERVIEW_EXIT_DURATION = 250;
+    private static final int OVERVIEW_SLIDE_IN_DURATION = 380;
+    private static final int OVERVIEW_POP_IN_DURATION = 250;
+    private static final int OVERVIEW_EXIT_DURATION = 250;
 
-  protected static final Rect sTempRect = new Rect();
+    protected static final Rect sTempRect = new Rect();
 
-  private static final int STATE_FLAGS =
-      FLAG_WORKSPACE_ICONS_CAN_BE_DRAGGED
-          | FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE
-          | FLAG_RECENTS_VIEW_VISIBLE
-          | FLAG_WORKSPACE_INACCESSIBLE
-          | FLAG_CLOSE_POPUPS;
+    private static final int STATE_FLAGS = FLAG_WORKSPACE_ICONS_CAN_BE_DRAGGED
+            | FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE
+            | FLAG_RECENTS_VIEW_VISIBLE
+            | FLAG_WORKSPACE_INACCESSIBLE
+            | FLAG_CLOSE_POPUPS;
 
-  protected OverviewState(int id) {
-    this(id, STATE_FLAGS);
-  }
-
-  protected OverviewState(int id, int stateFlags) {
-    this(id, LAUNCHER_STATE_OVERVIEW, stateFlags);
-  }
-
-  protected OverviewState(int id, int logContainer, int stateFlags) {
-    super(id, logContainer, stateFlags);
-  }
-
-  @Override
-  public int getTransitionDuration(ActivityContext context, boolean isToState) {
-    if (isToState) {
-      // In gesture modes, overview comes in all the way from the side, so give it more time.
-      return DisplayController.getNavigationMode(context.asContext()).hasGestures
-          ? OVERVIEW_SLIDE_IN_DURATION
-          : OVERVIEW_POP_IN_DURATION;
-    } else {
-      // When exiting Overview, exit quickly.
-      return OVERVIEW_EXIT_DURATION;
+    protected OverviewState(int id) {
+        this(id, STATE_FLAGS);
     }
-  }
 
-  @Override
-  public ScaleAndTranslation getWorkspaceScaleAndTranslation(Launcher launcher) {
-    RecentsView recentsView = launcher.getOverviewPanel();
-    recentsView.getTaskSize(sTempRect);
-    float scale;
-    DeviceProfile deviceProfile = launcher.getDeviceProfile();
-    if (deviceProfile.getDeviceProperties().isTwoPanels()) {
-      // In two panel layout, width does not include both panels or space between them, so
-      // use height instead. We do not use height for handheld, as cell layout can be
-      // shorter than a task and we want the workspace to scale down to task size.
-      scale = (float) sTempRect.height() / deviceProfile.getCellLayoutHeight();
-    } else {
-      scale = (float) sTempRect.width() / deviceProfile.getCellLayoutWidth();
+    protected OverviewState(int id, int stateFlags) {
+        this(id, LAUNCHER_STATE_OVERVIEW, stateFlags);
     }
-    float parallaxFactor = 0.5f;
-    return new ScaleAndTranslation(scale, 0, -getDefaultSwipeHeight(launcher) * parallaxFactor);
-  }
 
-  @Override
-  public float[] getOverviewScaleAndOffset(Launcher launcher) {
-    return new float[] {NO_SCALE, NO_OFFSET};
-  }
-
-  @Override
-  public PageAlphaProvider getWorkspacePageAlphaProvider(Launcher launcher) {
-    return new PageAlphaProvider(DECELERATE_2) {
-      @Override
-      public float getPageAlpha(int pageIndex) {
-        return 0;
-      }
-    };
-  }
-
-  @Override
-  public int getVisibleElements(LauncherUiState launcherUiState) {
-    int elements = OVERVIEW_ACTIONS | ADD_DESK_BUTTON | MEMINFO;
-    // Alch3myOS Recall replaces the stock search/action shell with its own glass dock.
-    if (launcherUiState.getSplitScreenUiState().isSplitSelectActive()) {
-      elements &= ~CLEAR_ALL_BUTTON & ~ADD_DESK_BUTTON;
+    protected OverviewState(int id, int logContainer, int stateFlags) {
+        super(id, logContainer, stateFlags);
     }
-    return elements;
-  }
 
-  @Override
-  public float getSplitSelectTranslation(Launcher launcher) {
-    if (!launcher.isSplitSelectionActive()) {
-      return 0f;
+    @Override
+    public int getTransitionDuration(ActivityContext context, boolean isToState) {
+        if (isToState) {
+            // In gesture modes, overview comes in all the way from the side, so give it more time.
+            return DisplayController.getNavigationMode(context.asContext()).hasGestures
+                    ? OVERVIEW_SLIDE_IN_DURATION
+                    : OVERVIEW_POP_IN_DURATION;
+        } else {
+            // When exiting Overview, exit quickly.
+            return OVERVIEW_EXIT_DURATION;
+        }
     }
-    RecentsView recentsView = launcher.getOverviewPanel();
-    return recentsView.getSplitSelectTranslation();
-  }
 
-  @Override
-  public int getFloatingSearchBarRestingMarginBottom(Launcher launcher) {
-    return areElementsVisible(launcher.getLauncherUiState(), FLOATING_SEARCH_BAR)
-        ? 0
-        : super.getFloatingSearchBarRestingMarginBottom(launcher);
-  }
-
-  @Override
-  public boolean shouldFloatingSearchBarUsePillWhenUnfocused(Launcher launcher) {
-    DeviceProfile dp = launcher.getDeviceProfile();
-    return dp.getDeviceProperties().isPhone() && !dp.getDeviceProperties().isLandscape();
-  }
-
-  @Override
-  public boolean isTaskbarAlignedWithHotseat() {
-    return false;
-  }
-
-  @Override
-  public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
-    int backgroundColor =
-        ColorUtils.setAlphaComponent(
-            Alch3myRecentsPrefs.getInt(launcher, Alch3myRecentsPrefs.KEY_SCRIM_COLOR, Color.BLACK),
-            Math.max(
-                    Alch3myRecentsPrefs.getInt(launcher, Alch3myRecentsPrefs.KEY_DIM, 40),
-                    Alch3myRecentsPrefs.getInt(launcher, Alch3myRecentsPrefs.KEY_SCRIM_OPACITY, 40))
-                * 255
-                / 100);
-    return new ScrimColors(
-        /* backgroundColor= */ backgroundColor, /* foregroundColor= */ Color.TRANSPARENT);
-  }
-
-  @Override
-  public boolean displayOverviewTasksAsGrid(DeviceProfile deviceProfile) {
-    return false;
-  }
-
-  @Override
-  public boolean isInOverview() {
-    return true;
-  }
-
-  @Override
-  public boolean disallowTaskbarGlobalDrag() {
-    // Disable global drag in overview
-    return true;
-  }
-
-  @Override
-  public boolean allowTaskbarInitialSplitSelection() {
-    // Allow split select from taskbar items in overview
-    return true;
-  }
-
-  @Override
-  public String getDescription(Launcher launcher) {
-    return launcher.getString(R.string.accessibility_recent_apps);
-  }
-
-  @Override
-  public int getTitle() {
-    return R.string.accessibility_recent_apps;
-  }
-
-  public static float getDefaultSwipeHeight(Launcher launcher) {
-    return LayoutUtils.getDefaultSwipeHeight(launcher, launcher.getDeviceProfile());
-  }
-
-  @Override
-  protected float getDepthUnchecked(ActivityContext context) {
-    // TODO(178661709): revert to always scaled
-    return SystemProperties.getBoolean("ro.launcher.depth.overview", true)
-        ? DepthController.DEPTH_70_PERCENT
-        : DepthController.DEPTH_0_PERCENT;
-  }
-
-  @Override
-  public void onBackStarted(Launcher launcher) {
-    if (enablePredictiveBackInOverview()) {
-      RecentsStateUtilsKt.toRecentsState(this).onBackStarted((QuickstepLauncher) launcher);
-    } else {
-      super.onBackStarted(launcher);
+    @Override
+    public ScaleAndTranslation getWorkspaceScaleAndTranslation(Launcher launcher) {
+        RecentsView recentsView = launcher.getOverviewPanel();
+        recentsView.getTaskSize(sTempRect);
+        float scale;
+        DeviceProfile deviceProfile = launcher.getDeviceProfile();
+        if (deviceProfile.getDeviceProperties().isTwoPanels()) {
+            // In two panel layout, width does not include both panels or space between them, so
+            // use height instead. We do not use height for handheld, as cell layout can be
+            // shorter than a task and we want the workspace to scale down to task size.
+            scale = (float) sTempRect.height() / deviceProfile.getCellLayoutHeight();
+        } else {
+            scale = (float) sTempRect.width() / deviceProfile.getCellLayoutWidth();
+        }
+        float parallaxFactor = 0.5f;
+        return new ScaleAndTranslation(scale, 0, -getDefaultSwipeHeight(launcher) * parallaxFactor);
     }
-  }
 
-  @Override
-  public void onBackProgressed(Launcher launcher, float backProgress) {
-    if (enablePredictiveBackInOverview()) {
-      RecentsStateUtilsKt.toRecentsState(this)
-          .onBackProgressed((QuickstepLauncher) launcher, backProgress);
-    } else {
-      super.onBackProgressed(launcher, backProgress);
+    @Override
+    public float[] getOverviewScaleAndOffset(Launcher launcher) {
+        return new float[] {NO_SCALE, NO_OFFSET};
     }
-  }
 
-  @Override
-  public void onBackInvoked(Launcher launcher) {
-    RecentsStateUtilsKt.toRecentsState(this).onBackInvoked((QuickstepLauncher) launcher);
-  }
+    @Override
+    public PageAlphaProvider getWorkspacePageAlphaProvider(Launcher launcher) {
+        return new PageAlphaProvider(DECELERATE_2) {
+            @Override
+            public float getPageAlpha(int pageIndex) {
+                return 0;
+            }
+        };
+    }
 
-  public static OverviewState newBackgroundState(int id) {
-    return new BackgroundAppState(id);
-  }
+    @Override
+    public int getVisibleElements(LauncherUiState launcherUiState) {
+        int elements = OVERVIEW_ACTIONS | ADD_DESK_BUTTON;
+        boolean showFloatingSearch;
+        DeviceProfile dp = launcherUiState.getDeviceProfileRef().getValue();
+        if (dp.getLauncherPrefs().get(LauncherPrefs.ALCH3MY_RECENTS)) {
+            return launcherUiState.getSplitScreenUiState().isSplitSelectActive()
+                    ? OVERVIEW_ACTIONS | MEMINFO : elements | MEMINFO;
+        }
+        if (dp.getDeviceProperties().isPhone()) {
+            // Only show search in phone overview in portrait mode.
+            showFloatingSearch = !dp.getDeviceProperties().isLandscape();
+        } else {
+            // Only show search in tablet overview if taskbar is not visible.
+            showFloatingSearch = !dp.getDeviceProperties()
+                    .getTaskbarConfiguration()
+                    .isTaskbarPresent()
+                    || isTaskbarStashed(dp);
+        }
+        if (showFloatingSearch) {
+            elements |= FLOATING_SEARCH_BAR;
+        }
+        if (dp.getDeviceProperties().isLargeScreen() ||
+                !dp.getLauncherPrefs().get(LauncherPrefs.RECENTS_CLEAR_ALL)) {
+            elements |= CLEAR_ALL_BUTTON;
+        }
+        if (launcherUiState.getSplitScreenUiState().isSplitSelectActive()) {
+            elements &= ~CLEAR_ALL_BUTTON & ~ADD_DESK_BUTTON;
+        }
+        if (dp.getLauncherPrefs().get(LauncherPrefs.RECENTS_MEMINFO)) {
+            elements |= MEMINFO;
+        }
+        return elements;
+    }
 
-  public static OverviewState newSwitchState(int id) {
-    return new QuickSwitchState(id);
-  }
+    @Override
+    public float getSplitSelectTranslation(Launcher launcher) {
+        if (!launcher.isSplitSelectionActive()) {
+            return 0f;
+        }
+        RecentsView recentsView = launcher.getOverviewPanel();
+        return recentsView.getSplitSelectTranslation();
+    }
 
-  /**
-   * New Overview substate that represents the overview in modal mode (one task shown on its own)
-   */
-  public static OverviewState newModalTaskState(int id) {
-    return new OverviewModalTaskState(id);
-  }
+    @Override
+    public int getFloatingSearchBarRestingMarginBottom(Launcher launcher) {
+        return areElementsVisible(launcher.getLauncherUiState(), FLOATING_SEARCH_BAR) ? 0
+                : super.getFloatingSearchBarRestingMarginBottom(launcher);
+    }
 
-  /**
-   * New Overview substate representing state where 1 app for split screen has been selected and
-   * pinned and user is selecting the second one
-   */
-  public static OverviewState newSplitSelectState(int id) {
-    return new SplitScreenSelectState(id);
-  }
+    @Override
+    public boolean shouldFloatingSearchBarUsePillWhenUnfocused(Launcher launcher) {
+        DeviceProfile dp = launcher.getDeviceProfile();
+        return dp.getDeviceProperties().isPhone() && !dp.getDeviceProperties().isLandscape();
+    }
 
-  public static OverviewState newOverviewState(int id) {
-    return new OverviewState(id, STATE_FLAGS | FLAG_IS_TASK_VIEW_INTERACTIVE);
-  }
+    @Override
+    public boolean isTaskbarAlignedWithHotseat() {
+        return false;
+    }
+
+    @Override
+    public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
+        if (LauncherPrefs.ALCH3MY_RECENTS.get(launcher)) {
+            return new ScrimColors(Alch3myRecentsPrefs.getScrimColor(launcher), Color.TRANSPARENT);
+        }
+        int backgroundColor = ColorUtils.setAlphaComponent(
+                Themes.getAttrColor(launcher, R.attr.overviewScrimColor),
+                LauncherPrefs.RECENTS_OPACITY.get(launcher) * 255 / 100);
+        return new ScrimColors(
+                /* backgroundColor= */ backgroundColor,
+                /* foregroundColor= */ Color.TRANSPARENT);
+    }
+
+    @Override
+    public boolean displayOverviewTasksAsGrid(DeviceProfile deviceProfile) {
+        return deviceProfile.getDeviceProperties().isLargeScreen()
+                && !deviceProfile.getLauncherPrefs().get(LauncherPrefs.ALCH3MY_RECENTS);
+    }
+
+    @Override
+    public boolean isInOverview() {
+        return true;
+    }
+
+    @Override
+    public boolean disallowTaskbarGlobalDrag() {
+        // Disable global drag in overview
+        return true;
+    }
+
+    @Override
+    public boolean allowTaskbarInitialSplitSelection() {
+        // Allow split select from taskbar items in overview
+        return true;
+    }
+
+    @Override
+    public String getDescription(Launcher launcher) {
+        return launcher.getString(R.string.accessibility_recent_apps);
+    }
+
+    @Override
+    public int getTitle() {
+        return R.string.accessibility_recent_apps;
+    }
+
+    public static float getDefaultSwipeHeight(Launcher launcher) {
+        return LayoutUtils.getDefaultSwipeHeight(launcher, launcher.getDeviceProfile());
+    }
+
+    @Override
+    protected float getDepthUnchecked(ActivityContext context) {
+        // TODO(178661709): revert to always scaled
+        return SystemProperties.getBoolean("ro.launcher.depth.overview", true)
+                ? DepthController.DEPTH_70_PERCENT
+                : DepthController.DEPTH_0_PERCENT;
+    }
+
+    @Override
+    public void onBackStarted(Launcher launcher) {
+        if (enablePredictiveBackInOverview()) {
+            RecentsStateUtilsKt.toRecentsState(this).onBackStarted((QuickstepLauncher) launcher);
+        } else {
+            super.onBackStarted(launcher);
+        }
+    }
+
+    @Override
+    public void onBackProgressed(Launcher launcher, float backProgress) {
+        if (enablePredictiveBackInOverview()) {
+            RecentsStateUtilsKt.toRecentsState(this).onBackProgressed((QuickstepLauncher) launcher,
+                    backProgress);
+        } else {
+            super.onBackProgressed(launcher, backProgress);
+        }
+    }
+
+    @Override
+    public void onBackInvoked(Launcher launcher) {
+        RecentsStateUtilsKt.toRecentsState(this).onBackInvoked((QuickstepLauncher) launcher);
+    }
+
+    public static OverviewState newBackgroundState(int id) {
+        return new BackgroundAppState(id);
+    }
+
+    public static OverviewState newSwitchState(int id) {
+        return new QuickSwitchState(id);
+    }
+
+    /**
+     *  New Overview substate that represents the overview in modal mode (one task shown on its own)
+     */
+    public static OverviewState newModalTaskState(int id) {
+        return new OverviewModalTaskState(id);
+    }
+
+    /**
+     * New Overview substate representing state where 1 app for split screen has been selected and
+     * pinned and user is selecting the second one
+     */
+    public static OverviewState newSplitSelectState(int id) {
+        return new SplitScreenSelectState(id);
+    }
+
+    public static OverviewState newOverviewState(int id) {
+        return new OverviewState(id, STATE_FLAGS | FLAG_IS_TASK_VIEW_INTERACTIVE);
+    }
 }

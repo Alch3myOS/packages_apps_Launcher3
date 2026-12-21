@@ -95,6 +95,16 @@ constructor(
                 false
             }
 
+            recentsView.isAlch3myPullDownClearAllEnabled() -> {
+                debugLog(TAG, "Not intercepting touch, pull-down clear all enabled.")
+                false
+            }
+
+            recentsView.isAlch3mySwipeVertical() -> {
+                debugLog(TAG, "Not intercepting touch, the cards go up and down.")
+                false
+            }
+
             !recentsView.shouldSwipeDownLaunchTaskView(taskBeingDragged) -> {
                 // Already logged in RecentsViewUtils.
                 false

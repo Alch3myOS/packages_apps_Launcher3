@@ -168,7 +168,9 @@ constructor(
             )
         }
         val sanitizedRequestResolution =
-            if (!supportsLowResThumbnails()) HIGH_RES else requestResolution
+            if (!supportsLowResThumbnails()) HIGH_RES
+            else if (highResLoadingState.isLowResForced) LOW_RES
+            else requestResolution
 
         fun isCorrectResolution(thumbnailData: ThumbnailData) =
             when (sanitizedRequestResolution) {

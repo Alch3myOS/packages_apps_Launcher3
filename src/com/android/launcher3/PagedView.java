@@ -1348,6 +1348,9 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
 
                 int direction = mOrientationHandler.getPrimaryValue(dx, dy);
                 int delta = mLastMotion - direction;
+                if (isSwipeInverted()) {
+                    delta = -delta;
+                }
 
                 int width = getWidth();
                 int height = getHeight();
@@ -1416,9 +1419,13 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
                 final VelocityTracker velocityTracker = mVelocityTracker;
                 velocityTracker.computeCurrentVelocity(1000, mMaximumVelocity);
 
-                int velocity = (int) mOrientationHandler.getPrimaryVelocity(velocityTracker,
+                int rawVelocity = (int) mOrientationHandler.getPrimaryVelocity(velocityTracker,
                         mActivePointerId);
+                final int velocity = isSwipeInverted() ? -rawVelocity : rawVelocity;
                 float delta = primaryDirection - mDownMotionPrimary;
+                if (isSwipeInverted()) {
+                    delta = -delta;
+                }
 
                 View current = getPageAt(mCurrentPage);
                 if (current == null) {
@@ -1530,6 +1537,10 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         }
 
         return true;
+    }
+
+    protected boolean isSwipeInverted() {
+        return false;
     }
 
     protected void onDisallowSwipeToMinusOnePage() {}

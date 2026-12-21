@@ -106,6 +106,11 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
     // Carousel properties
     public final AnimatedFloat carouselScale = new AnimatedFloat();
 
+    public final AnimatedFloat alch3myLanding = new AnimatedFloat();
+    public final AnimatedFloat alch3myCorners = new AnimatedFloat();
+    @Nullable
+    private Alch3myWindowCard mAlch3myCard;
+
     // RecentsView properties
     public final AnimatedFloat recentsViewScale = new AnimatedFloat();
     public final AnimatedFloat fullScreenProgress = new AnimatedFloat();
@@ -341,6 +346,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
         // Crop rect is the inverse of thumbnail matrix
         mTempRectF.set(0, 0, mTaskRect.width(), mTaskRect.height());
         mInversePositionMatrix.mapRect(mTempRectF);
+        if (mAlch3myCard != null) mAlch3myCard.crop(mTempRectF, alch3myLanding.value);
         return mTempRectF;
     }
 
@@ -354,6 +360,17 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
                 mMatrixTmp);
         mMatrixTmp.mapRect(result);
         return result;
+    }
+
+    public void setAlch3myPreview(RectF bounds, int width, int height, float radius) {
+        if (mAlch3myCard == null) mAlch3myCard = new Alch3myWindowCard();
+        mAlch3myCard.setPreview(bounds, width, height, radius);
+        mLayoutValid = false;
+    }
+
+    public void setAlch3mySplitCard(RectF card) {
+        if (mAlch3myCard == null) mAlch3myCard = new Alch3myWindowCard();
+        mAlch3myCard.setSplit(new RectF(mFullTaskSize), card);
     }
 
     public RecentsOrientedState getOrientationState() {
@@ -455,6 +472,16 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
                     mOrientationState.getRecentsActivityRotation(), isRtlEnabled,
                     mContext.getResources().getDisplayMetrics().densityDpi);
             mPositionHelper.getMatrix().invert(mInversePositionMatrix);
+            if (mAlch3myCard != null && mAlch3myCard.isPreview()) {
+                PreviewPositionHelper helper = new PreviewPositionHelper();
+                helper.updateThumbnailMatrix(
+                        mThumbnailPosition, mThumbnailData,
+                        mAlch3myCard.getPreviewWidth(), mAlch3myCard.getPreviewHeight(),
+                        mDp.getDeviceProperties().isLargeScreen(),
+                        mOrientationState.getRecentsActivityRotation(), isRtlEnabled,
+                        mContext.getResources().getDisplayMetrics().densityDpi);
+                mAlch3myCard.setWindowToPreview(helper.getMatrix());
+            }
             if (DEBUG) {
                 Log.d(TAG, " taskRect: " + mTaskRect);
             }
@@ -494,6 +521,8 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
                 mIsRecentsRtl ? mCarouselTaskSize.right : mCarouselTaskSize.left,
                 mCarouselTaskSize.top);
 
+        if (mAlch3myCard != null) mAlch3myCard.place(mMatrix, alch3myLanding.value);
+
         mOrientationState.getOrientationHandler().setPrimary(
                 mMatrix, MATRIX_POST_TRANSLATE, recentsViewScroll.value);
 
@@ -509,6 +538,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
             // Crop rect is the inverse of thumbnail matrix
             mTempRectF.set(0, 0, taskWidth, taskHeight);
             mInversePositionMatrix.mapRect(mTempRectF);
+            if (mAlch3myCard != null) mAlch3myCard.crop(mTempRectF, alch3myLanding.value);
             mTempRectF.roundOut(mTmpCropRect);
         }
 
@@ -590,7 +620,9 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
         }
 
         // Ideally we should use square-root. This is an optimization as one of the dimension is 0.
-        return Math.max(Math.abs(mTempPoint[0]), Math.abs(mTempPoint[1]));
+        float radius = Math.max(Math.abs(mTempPoint[0]), Math.abs(mTempPoint[1]));
+        return mAlch3myCard == null ? radius : mAlch3myCard.getCornerRadius(
+                radius, Math.max(alch3myLanding.value, alch3myCorners.value));
     }
 
     /**

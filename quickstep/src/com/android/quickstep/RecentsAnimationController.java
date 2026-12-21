@@ -58,6 +58,7 @@ public class RecentsAnimationController {
     private boolean mFinishRequested = false;
     // Only valid when mFinishRequested == true.
     private boolean mFinishTargetIsLauncher;
+    private boolean mLeavesOverviewOpen;
     private RunnableList mPendingFinishCallbacks = new RunnableList();
 
     public RecentsAnimationController(RecentsAnimationControllerCompat controller,
@@ -227,6 +228,19 @@ public class RecentsAnimationController {
      */
     public boolean getFinishTargetIsLauncher() {
         return mFinishTargetIsLauncher;
+    }
+
+    /**
+     * RecentsActivity was opened over a 3P launcher: finishing without going to launcher doesn't
+     * bring an app to the front then, overview stays.
+     */
+    public void setLeavesOverviewOpen() {
+        mLeavesOverviewOpen = true;
+    }
+
+    /** Whether overview is still what's on screen once the animation has finished. */
+    public boolean leavesOverviewOpen() {
+        return mFinishTargetIsLauncher || mLeavesOverviewOpen;
     }
 
     public void dump(String prefix, PrintWriter pw) {

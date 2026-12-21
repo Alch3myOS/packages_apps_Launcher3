@@ -283,7 +283,7 @@ public final class Alch3myRecentsPreviewPreference extends Preference
 
   @Override
   public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
-    if (mSurface == null) return;
+    if (mSurface == null || !Alch3myRecentsPrefs.isRecentsKey(key)) return;
     boolean layoutChanged =
         Alch3myRecentsPrefs.key(getContext(), Alch3myRecentsPrefs.KEY_LAYOUT).equals(key);
     boolean focusChanged =
@@ -316,7 +316,7 @@ public final class Alch3myRecentsPreviewPreference extends Preference
     else if (Alch3myRecentsPrefs.LAYOUT_CUBE.equals(layout)) multiplier = 1f;
     else if (Alch3myRecentsPrefs.LAYOUT_STACK.equals(layout)) multiplier = .42f;
     else if (Alch3myRecentsPrefs.LAYOUT_TIME_MACHINE.equals(layout)) multiplier = .44f;
-    else if (Alch3myRecentsPrefs.LAYOUT_ROLODEX.equals(layout)) multiplier = .54f;
+    else if (Alch3myRecentsPrefs.LAYOUT_ROLODEX.equals(layout)) multiplier = .72f;
     else if (Alch3myRecentsPrefs.LAYOUT_FAN.equals(layout)) multiplier = .55f;
     else if (Alch3myRecentsPrefs.LAYOUT_BOOK.equals(layout)) multiplier = .78f;
     else if (Alch3myRecentsPrefs.LAYOUT_WHEEL.equals(layout)
@@ -514,7 +514,9 @@ public final class Alch3myRecentsPreviewPreference extends Preference
         reflectionParams.topMargin = reflectionTop;
         mReflections[j].setLayoutParams(reflectionParams);
       }
-      card.setCameraDistance(Math.max(dp(1280), 2f * Math.max(w, h)));
+      card.setCameraDistance(
+          RecentsLayoutTransform.cameraDistance(
+              w, h, getContext().getResources().getDisplayMetrics().densityDpi));
     }
   }
 
@@ -632,14 +634,14 @@ public final class Alch3myRecentsPreviewPreference extends Preference
         new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             new int[] {
-              Color.argb(Math.round(mSpec.glassOpacity * 180f), 255, 255, 255),
-              Color.argb(Math.round(mSpec.glassOpacity * 120f), 14, 17, 22)
+              Color.argb(Math.round(0.18f * mSpec.glassOpacity * 255f), 255, 255, 255),
+              Color.argb(148, 11, 14, 20)
             });
     dock.setCornerRadius(dp(18));
     dock.setStroke(Math.max(1, Math.round(density * mSpec.borderWidth)), mSpec.accentColor);
     mDockContainer.setBackground(dock);
     mDock.setText(Alch3myRecentsPrefs.layoutLabel(getContext(), mSpec.layout));
-    mDock.setTextColor(mSpec.textColor);
+    mDock.setTextColor(Color.WHITE);
     mDock.setContentDescription(
         getContext()
             .getString(
@@ -650,7 +652,7 @@ public final class Alch3myRecentsPreviewPreference extends Preference
     mReplay.setElevation(dp(41));
     mStats.setElevation(dp(40));
     mClearAll.setVisibility(mSpec.showClearAll ? View.VISIBLE : View.GONE);
-    mClearAll.setTextColor(mSpec.textColor);
+    mClearAll.setTextColor(Color.WHITE);
     mStats.setVisibility(mSpec.showRam || mSpec.showCpu ? View.VISIBLE : View.GONE);
     mStats.setText(
         mSpec.showRam && mSpec.showCpu
@@ -946,7 +948,7 @@ public final class Alch3myRecentsPreviewPreference extends Preference
       float innerRadius =
           Math.max(
               3f * mDensity,
-              Math.min(22f * mDensity, mSpec.cornerRadius * mDensity * .52f) - 4f * mDensity);
+              Math.min(22f * mDensity, mSpec.taskCornerRadius * mDensity * .52f) - 4f * mDensity);
       mClip.reset();
       mClip.addRoundRect(mContentBounds, innerRadius, innerRadius, Path.Direction.CW);
       mMaskPaint.setShader(

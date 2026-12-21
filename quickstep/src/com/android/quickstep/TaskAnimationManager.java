@@ -333,6 +333,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
                         // Only finish if the end target is RECENTS. Otherwise, if the target is
                         // NEW_TASK, startActivityFromRecents will be skipped.
                         if (mLastGestureState.getEndTarget() == RECENTS) {
+                            controller.setLeavesOverviewOpen();
                             finishRunningRecentsAnimation(
                                     /* toHome= */ false,
                                     /* reason= */ new ActiveGestureLog.CompoundString(

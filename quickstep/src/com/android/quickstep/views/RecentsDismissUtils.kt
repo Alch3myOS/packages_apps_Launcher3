@@ -382,6 +382,21 @@ constructor(
             .start()
     }
 
+    fun removeAllTasksInBackground() {
+        val taskViews = recentsView.mUtils.taskViews.toList()
+        val unlockedTaskIds =
+            taskViews.filterNot { it.isLocked }.flatMap { it.taskIds.asList() }
+        val hasLockedTasks = taskViews.any { it.isLocked }
+        systemUiProxy.removeAllDesks(DesktopModeTransitionSource.RECENTS)
+        uiHelperExecutor.execute {
+            if (hasLockedTasks) {
+                unlockedTaskIds.forEach { activityManagerWrapper.removeTask(it) }
+            } else {
+                activityManagerWrapper.removeAllRecentTasks()
+            }
+        }
+    }
+
     fun dismissTask(taskId: Int, removeTask: Boolean) {
         with(recentsView) {
             val taskView = getTaskViewByTaskId(taskId)

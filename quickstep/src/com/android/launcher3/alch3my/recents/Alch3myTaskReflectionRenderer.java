@@ -47,17 +47,24 @@ final class Alch3myTaskReflectionRenderer {
     mMaskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
   }
 
-  void draw(Canvas canvas, RecentsView<?, ?> recents, int cornerRadius) {
+  void draw(
+      Canvas canvas,
+      RecentsView<?, ?> recents,
+      int thumbnailRadius,
+      TaskView appearing,
+      float appeared) {
     // Task snapshots may be hardware bitmaps, which cannot be drawn into a software canvas.
     if (!canvas.isHardwareAccelerated()) return;
     for (int i = 0; i < recents.getChildCount(); i++) {
       View child = recents.getChildAt(i);
       if (!(child instanceof TaskView)) continue;
       TaskView task = (TaskView) child;
-      if (!task.isAlch3myReflectionEnabled()
+      float strength = task == appearing ? appeared : 1f;
+      if (strength <= 0f
+          || !task.isAlch3myReflectionEnabled()
           || task.getGroupTask() == null
           || task.getVisibility() != View.VISIBLE
-          || task.getAlpha() <= 0f
+          || task.getAlpha() < 0.02f
           || task.getWidth() <= 0
           || task.getHeight() <= 0) continue;
 
@@ -92,10 +99,10 @@ final class Alch3myTaskReflectionRenderer {
       }
 
       mBounds.set(0, 0, width, height);
-      mLayerPaint.setAlpha(Math.round(255f * .42f * task.getAlpha()));
+      mLayerPaint.setAlpha(Math.round(255f * .42f * strength * task.getAlpha()));
       int layer = canvas.saveLayer(mLayerBounds, mLayerPaint);
       canvas.clipRect(mLayerBounds);
-      float radius = Math.max(3f * mDensity, (cornerRadius - 7f) * mDensity);
+      float radius = thumbnailRadius * mDensity;
       mClip.rewind();
       mClip.addRoundRect(mBounds, radius, radius, Path.Direction.CW);
       canvas.clipPath(mClip);

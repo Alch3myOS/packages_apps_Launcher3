@@ -50,6 +50,11 @@ public final class RecentsThemeSpec {
   public final String infoStyle;
   public final String infoPlacement;
   public final String actionOrder;
+  public final boolean invertSwipe;
+  public final boolean appAccentGlow;
+  public final boolean velocityTilt;
+  public final boolean pullDownClearAll;
+  public final boolean quickLayoutSwitcher;
 
   RecentsThemeSpec(
       int accentColor,
@@ -93,7 +98,12 @@ public final class RecentsThemeSpec {
       String actionStyle,
       String infoStyle,
       String infoPlacement,
-      String actionOrder) {
+      String actionOrder,
+      boolean invertSwipe,
+      boolean appAccentGlow,
+      boolean velocityTilt,
+      boolean pullDownClearAll,
+      boolean quickLayoutSwitcher) {
     this.accentColor = accentColor;
     this.surfaceColor =
         Color.argb(
@@ -141,5 +151,10 @@ public final class RecentsThemeSpec {
     this.infoStyle = infoStyle;
     this.infoPlacement = infoPlacement;
     this.actionOrder = actionOrder;
+    this.invertSwipe = invertSwipe;
+    this.appAccentGlow = appAccentGlow;
+    this.velocityTilt = velocityTilt;
+    this.pullDownClearAll = pullDownClearAll;
+    this.quickLayoutSwitcher = quickLayoutSwitcher;
   }
 }

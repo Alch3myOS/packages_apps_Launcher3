@@ -22,8 +22,10 @@ import androidx.annotation.FloatRange
 import androidx.core.graphics.ColorUtils
 import com.android.app.animation.Interpolators
 import com.android.launcher3.DeviceProfile
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.FLAG_CLOSE_POPUPS
+import com.android.launcher3.R
 import com.android.launcher3.alch3my.recents.Alch3myRecentsPrefs
 import com.android.launcher3.anim.AnimatorPlaybackController
 import com.android.launcher3.anim.PendingAnimation
@@ -34,6 +36,7 @@ import com.android.launcher3.statemanager.BaseState
 import com.android.launcher3.statemanager.BaseState.FLAG_DISABLE_RESTORE_ABSOLUTE
 import com.android.launcher3.statemanager.BaseState.FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE
 import com.android.launcher3.statemanager.BaseState.FLAG_IS_TASK_VIEW_INTERACTIVE
+import com.android.launcher3.util.Themes
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.ScrimColors
 import com.android.quickstep.views.RecentsView
@@ -42,318 +45,315 @@ import com.android.quickstep.views.RecentsViewContainer
 /** State definition for Fallback recents */
 open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
     BaseState<RecentsState> {
-  init {
-    sAllStates[ordinal] = this
-  }
-
-  protected var backAnimationController: AnimatorPlaybackController? = null
-
-  override fun toString() =
-      when (ordinal) {
-        DEFAULT_STATE_ORDINAL -> "RECENTS_DEFAULT"
-        MODAL_TASK_ORDINAL -> "RECENTS_MODAL_TASK"
-        BACKGROUND_APP_ORDINAL -> "RECENTS_BACKGROUND_APP"
-        HOME_STATE_ORDINAL -> "RECENTS_HOME"
-        BG_LAUNCHER_ORDINAL -> "RECENTS_BG_LAUNCHER"
-        OVERVIEW_SPLIT_SELECT_ORDINAL -> "RECENTS_SPLIT_SELECT"
-        HIDDEN_ORDINAL -> "RECENTS_HIDDEN"
-        else -> "RECENTS Unknown Ordinal-$ordinal"
-      }
-
-  override fun hasFlag(mask: Int) = (mFlags and mask) != 0
-
-  override fun getTransitionDuration(context: ActivityContext, isToState: Boolean) = 250
-
-  override fun getHistoryForState(previousState: RecentsState) = DEFAULT
-
-  /**
-   * For this state, how modal should over view been shown. 0 modalness means all tasks drawn, 1
-   * modalness means the current task is show on its own.
-   */
-  fun getOverviewModalness() = if (hasFlag(FLAG_MODAL)) 1f else 0f
-
-  fun isFullScreen() = hasFlag(FLAG_FULL_SCREEN)
-
-  /** For this state, whether clear all button should be shown. */
-  fun hasClearAllButton() = hasFlag(FLAG_CLEAR_ALL_BUTTON)
-
-  /** For this state, whether add desk button should be shown. */
-  fun hasAddDeskButton() = hasFlag(FLAG_ADD_DESK_BUTTON)
-
-  /** For this state, whether overview actions should be shown. */
-  fun hasOverviewActions() = hasFlag(FLAG_OVERVIEW_ACTIONS)
-
-  /** For this state, whether live tile should be shown. */
-  fun hasLiveTile() = hasFlag(FLAG_LIVE_TILE)
-
-  /** For this state, whether meminfoview should be shown. */
-  fun hasMemInfoView() = hasFlag(FLAG_MEMINFO)
-
-  /** For this state, what color scrim should be drawn behind overview. */
-  fun getScrimColor(context: Context) =
-      ScrimColors(
-          backgroundColor =
-              if (hasFlag(FLAG_SCRIM))
-                  ColorUtils.setAlphaComponent(
-                      Alch3myRecentsPrefs.getInt(
-                          context,
-                          Alch3myRecentsPrefs.KEY_SCRIM_COLOR,
-                          Color.BLACK,
-                      ),
-                      maxOf(
-                          Alch3myRecentsPrefs.getInt(context, Alch3myRecentsPrefs.KEY_DIM, 40),
-                          Alch3myRecentsPrefs.getInt(
-                              context,
-                              Alch3myRecentsPrefs.KEY_SCRIM_OPACITY,
-                              40,
-                          ),
-                      ) * 255 / 100,
-                  )
-              else Color.TRANSPARENT,
-          foregroundColor = Color.TRANSPARENT,
-      )
-
-  open fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
-      floatArrayOf(NO_SCALE, NO_OFFSET)
-
-  /** For this state, whether tasks should layout as a grid rather than a list. */
-  override fun displayOverviewTasksAsGrid(deviceProfile: DeviceProfile) =
-      hasFlag(FLAG_SHOW_AS_GRID) && deviceProfile.deviceProperties.isLargeScreen
-
-  override fun showTaskThumbnailSplash() = hasFlag(FLAG_TASK_THUMBNAIL_SPLASH)
-
-  override fun isInOverview() = hasFlag(FLAG_IS_IN_OVERVIEW)
-
-  /** True if the state has overview panel visible. */
-  fun isRecentsViewVisible() = hasFlag(FLAG_RECENTS_VIEW_VISIBLE)
-
-  /**
-   * Handles the back invocation. If a live task is present and visible, launch it; if present but
-   * not fully visible, snap scroll to it; otherwise, return home.
-   *
-   * <p>Ignore the invocation if a state transition is still in progress.
-   *
-   * @param container The RecentsViewContainer.
-   */
-  open fun onBackInvoked(container: RecentsViewContainer) {
-    val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
-    val runningTaskView = recentsView.runningTaskView
-    when {
-      recentsView.stateManager.isInTransition -> {} // NO-OP.
-      runningTaskView == null || runningTaskView.isBeingDismissed -> recentsView.startHome()
-      recentsView.isTaskViewFullyVisible(runningTaskView) -> runningTaskView.launchWithAnimation()
-      else -> {
-        backAnimationController?.reverse()
-        recentsView.snapToPage(recentsView.indexOfChild(runningTaskView))
-      }
+    init {
+        sAllStates[ordinal] = this
     }
-  }
 
-  /**
-   * Creates the back animation.
-   *
-   * @param container The RecentsViewContainer.
-   */
-  open fun onBackStarted(container: RecentsViewContainer) {
-    val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
-    val runningTaskView = recentsView.runningTaskView
+    protected var backAnimationController: AnimatorPlaybackController? = null
 
-    val targetScale: Float =
-        when {
-          runningTaskView == null -> PREDICTIVE_BACK_MIN_RECENTS_SCALE_HOME
-          recentsView.isTaskViewFullyVisible(runningTaskView) ->
-              PREDICTIVE_BACK_MAX_RECENTS_SCALE_LAUNCH
-          else -> PREDICTIVE_BACK_MIN_RECENTS_SCALE_SCROLL
+    override fun toString() =
+        when (ordinal) {
+            DEFAULT_STATE_ORDINAL -> "RECENTS_DEFAULT"
+            MODAL_TASK_ORDINAL -> "RECENTS_MODAL_TASK"
+            BACKGROUND_APP_ORDINAL -> "RECENTS_BACKGROUND_APP"
+            HOME_STATE_ORDINAL -> "RECENTS_HOME"
+            BG_LAUNCHER_ORDINAL -> "RECENTS_BG_LAUNCHER"
+            OVERVIEW_SPLIT_SELECT_ORDINAL -> "RECENTS_SPLIT_SELECT"
+            HIDDEN_ORDINAL -> "RECENTS_HIDDEN"
+            else -> "RECENTS Unknown Ordinal-$ordinal"
         }
-    backAnimationController =
-        PendingAnimation(PREDICTIVE_BACK_DURATION)
-            .apply {
-              addFloat(
-                  recentsView,
-                  RecentsView.RECENTS_SCALE_PROPERTY,
-                  1f,
-                  targetScale,
-                  Interpolators.LINEAR,
-              )
-              addFloat(
-                  recentsView,
-                  RecentsView.FULLSCREEN_PROGRESS,
-                  0f,
-                  PREDICTIVE_BACK_MAX_FULLSCREEN_PROGRESS_LAUNCH,
-                  Interpolators.LINEAR,
-              )
-            }
-            .createPlaybackController()
-  }
 
-  /**
-   * Updates the back animation progress.
-   *
-   * @param container The RecentsViewContainer.
-   * @param backProgress The current back progress (0.0 to 1.0).
-   */
-  open fun onBackProgressed(
-      container: RecentsViewContainer?,
-      @FloatRange(from = 0.0, to = 1.0) backProgress: Float,
-  ) {
-    backAnimationController?.setPlayFraction(backProgress)
-  }
+    override fun hasFlag(mask: Int) = (mFlags and mask) != 0
 
-  override fun getDepth(context: ActivityContext) =
-      if (SYSTEM_OVERVIEW_BLUR_ENABLED) DEPTH_70_PERCENT else DEPTH_0_PERCENT
+    override fun getTransitionDuration(context: ActivityContext, isToState: Boolean) = 250
 
-  private class ModalState(id: Int, flags: Int) : RecentsState(id, flags) {
-    override fun onBackInvoked(container: RecentsViewContainer) {
-      container.goToRecentsState(DEFAULT, true, /* listener= */ null)
-    }
+    override fun getHistoryForState(previousState: RecentsState) = DEFAULT
 
-    override fun onBackStarted(container: RecentsViewContainer) {
-      val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
-      backAnimationController =
-          PendingAnimation(PREDICTIVE_BACK_DURATION)
-              .apply {
-                addFloat(
-                    recentsView,
-                    RecentsView.TASK_MODALNESS,
-                    1f,
-                    PREDICTIVE_BACK_MIN_TASK_MODALNESS,
-                    Interpolators.LINEAR,
-                )
-              }
-              .createPlaybackController()
-    }
-  }
+    /**
+     * For this state, how modal should over view been shown. 0 modalness means all tasks drawn, 1
+     * modalness means the current task is show on its own.
+     */
+    fun getOverviewModalness() = if (hasFlag(FLAG_MODAL)) 1f else 0f
 
-  private class BackgroundAppState(id: Int, flags: Int) : RecentsState(id, flags) {
-    override fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
-        floatArrayOf(
-            container.getOverviewPanel<RecentsView<*, *>>().maxScaleForFullScreen,
-            LauncherState.NO_OFFSET,
+    fun isFullScreen() = hasFlag(FLAG_FULL_SCREEN)
+
+    /** For this state, whether clear all button should be shown. */
+    fun hasClearAllButton(deviceProfile: DeviceProfile) =
+        hasFlag(FLAG_CLEAR_ALL_BUTTON) &&
+            !deviceProfile.launcherPrefs.get(LauncherPrefs.ALCH3MY_RECENTS)
+
+    /** For this state, whether add desk button should be shown. */
+    fun hasAddDeskButton() = hasFlag(FLAG_ADD_DESK_BUTTON)
+
+    /** For this state, whether overview actions should be shown. */
+    fun hasOverviewActions() = hasFlag(FLAG_OVERVIEW_ACTIONS)
+
+    /** For this state, whether live tile should be shown. */
+    fun hasLiveTile() = hasFlag(FLAG_LIVE_TILE)
+
+    /** For this state, whether meminfoview should be shown. */
+    fun hasMemInfoView() = hasFlag(FLAG_MEMINFO)
+
+    /** For this state, what color scrim should be drawn behind overview. */
+    fun getScrimColor(context: Context) =
+        ScrimColors(
+            backgroundColor =
+                if (hasFlag(FLAG_SCRIM) && LauncherPrefs.ALCH3MY_RECENTS.get(context))
+                    Alch3myRecentsPrefs.getScrimColor(context)
+                else if (hasFlag(FLAG_SCRIM))
+                    ColorUtils.setAlphaComponent(
+                    Themes.getAttrColor(context, R.attr.overviewScrimColor),
+                    LauncherPrefs.RECENTS_OPACITY.get(context) * 255 / 100)
+                else Color.TRANSPARENT,
+            foregroundColor = Color.TRANSPARENT,
         )
+
+    open fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
+        floatArrayOf(NO_SCALE, NO_OFFSET)
+
+    /** For this state, whether tasks should layout as a grid rather than a list. */
+    override fun displayOverviewTasksAsGrid(deviceProfile: DeviceProfile) =
+        hasFlag(FLAG_SHOW_AS_GRID) &&
+            deviceProfile.deviceProperties.isLargeScreen &&
+            !deviceProfile.launcherPrefs.get(LauncherPrefs.ALCH3MY_RECENTS)
+
+    override fun showTaskThumbnailSplash() = hasFlag(FLAG_TASK_THUMBNAIL_SPLASH)
+
+    override fun isInOverview() = hasFlag(FLAG_IS_IN_OVERVIEW)
+
+    /** True if the state has overview panel visible. */
+    fun isRecentsViewVisible() = hasFlag(FLAG_RECENTS_VIEW_VISIBLE)
+
+    /**
+     * Handles the back invocation. If a live task is present and visible, launch it; if present but
+     * not fully visible, snap scroll to it; otherwise, return home.
+     *
+     * <p>Ignore the invocation if a state transition is still in progress.
+     *
+     * @param container The RecentsViewContainer.
+     */
+    open fun onBackInvoked(container: RecentsViewContainer) {
+        val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
+        val runningTaskView = recentsView.runningTaskView
+        when {
+            recentsView.stateManager.isInTransition -> {} // NO-OP.
+            runningTaskView == null || runningTaskView.isBeingDismissed -> recentsView.startHome()
+            recentsView.isTaskViewFullyVisible(runningTaskView) ->
+                runningTaskView.launchWithAnimation()
+            else -> {
+                backAnimationController?.reverse()
+                recentsView.snapToPage(recentsView.indexOfChild(runningTaskView))
+            }
+        }
+    }
+
+    /**
+     * Creates the back animation.
+     *
+     * @param container The RecentsViewContainer.
+     */
+    open fun onBackStarted(container: RecentsViewContainer) {
+        val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
+        val runningTaskView = recentsView.runningTaskView
+
+        val targetScale: Float =
+            when {
+                runningTaskView == null -> PREDICTIVE_BACK_MIN_RECENTS_SCALE_HOME
+                recentsView.isTaskViewFullyVisible(runningTaskView) ->
+                    PREDICTIVE_BACK_MAX_RECENTS_SCALE_LAUNCH
+                else -> PREDICTIVE_BACK_MIN_RECENTS_SCALE_SCROLL
+            }
+        backAnimationController =
+            PendingAnimation(PREDICTIVE_BACK_DURATION)
+                .apply {
+                    addFloat(
+                        recentsView,
+                        RecentsView.RECENTS_SCALE_PROPERTY,
+                        1f,
+                        targetScale,
+                        Interpolators.LINEAR,
+                    )
+                    addFloat(
+                        recentsView,
+                        RecentsView.FULLSCREEN_PROGRESS,
+                        0f,
+                        PREDICTIVE_BACK_MAX_FULLSCREEN_PROGRESS_LAUNCH,
+                        Interpolators.LINEAR,
+                    )
+                }
+                .createPlaybackController()
+    }
+
+    /**
+     * Updates the back animation progress.
+     *
+     * @param container The RecentsViewContainer.
+     * @param backProgress The current back progress (0.0 to 1.0).
+     */
+    open fun onBackProgressed(
+        container: RecentsViewContainer?,
+        @FloatRange(from = 0.0, to = 1.0) backProgress: Float,
+    ) {
+        backAnimationController?.setPlayFraction(backProgress)
+    }
 
     override fun getDepth(context: ActivityContext) =
-        if (
-            DesktopVisibilityController.INSTANCE.get(context.asContext())
-                .isInDesktopMode(context.asContext().displayId)
-        )
-            DEPTH_0_PERCENT
-        else DEPTH_70_PERCENT
-  }
+        if (SYSTEM_OVERVIEW_BLUR_ENABLED) DEPTH_70_PERCENT else DEPTH_0_PERCENT
 
-  private class BgLauncherState(id: Int, flags: Int) : RecentsState(id, flags) {
-    override fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
-        floatArrayOf(NO_SCALE, 1f)
-  }
+    private class ModalState(id: Int, flags: Int) : RecentsState(id, flags) {
+        override fun onBackInvoked(container: RecentsViewContainer) {
+            container.goToRecentsState(DEFAULT, true, /* listener= */ null)
+        }
 
-  private class HiddenState(id: Int, flags: Int) : RecentsState(id, flags) {
-    override fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
-        floatArrayOf(NO_SCALE, 1f)
-  }
+        override fun onBackStarted(container: RecentsViewContainer) {
+            val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
+            backAnimationController =
+                PendingAnimation(PREDICTIVE_BACK_DURATION)
+                    .apply {
+                        addFloat(
+                            recentsView,
+                            RecentsView.TASK_MODALNESS,
+                            1f,
+                            PREDICTIVE_BACK_MIN_TASK_MODALNESS,
+                            Interpolators.LINEAR,
+                        )
+                    }
+                    .createPlaybackController()
+        }
+    }
 
-  override fun equals(other: Any?) =
-      when (other) {
-        is RecentsState -> other === this
-        is LauncherState -> other === this.toLauncherState()
-        else -> false
-      }
+    private class BackgroundAppState(id: Int, flags: Int) : RecentsState(id, flags) {
+        override fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
+            floatArrayOf(
+                container.getOverviewPanel<RecentsView<*, *>>().maxScaleForFullScreen,
+                LauncherState.NO_OFFSET,
+            )
 
-  companion object {
-    private val FLAG_MODAL = BaseState.getFlag(0)
-    private val FLAG_CLEAR_ALL_BUTTON = BaseState.getFlag(1)
-    private val FLAG_FULL_SCREEN = BaseState.getFlag(2)
-    private val FLAG_OVERVIEW_ACTIONS = BaseState.getFlag(3)
-    private val FLAG_SHOW_AS_GRID = BaseState.getFlag(4)
-    private val FLAG_SCRIM = BaseState.getFlag(5)
-    private val FLAG_LIVE_TILE = BaseState.getFlag(6)
-    private val FLAG_RECENTS_VIEW_VISIBLE = BaseState.getFlag(7)
-    private val FLAG_TASK_THUMBNAIL_SPLASH = BaseState.getFlag(8)
-    private val FLAG_ADD_DESK_BUTTON = BaseState.getFlag(9)
-    private val FLAG_IS_IN_OVERVIEW = BaseState.getFlag(10)
-    private val FLAG_MEMINFO = BaseState.getFlag(11)
+        override fun getDepth(context: ActivityContext) =
+            if (
+                DesktopVisibilityController.INSTANCE.get(context.asContext())
+                    .isInDesktopMode(context.asContext().displayId)
+            )
+                DEPTH_0_PERCENT
+            else DEPTH_70_PERCENT
+    }
 
-    private const val PREDICTIVE_BACK_DURATION = 1000L
-    private const val PREDICTIVE_BACK_MAX_RECENTS_SCALE_LAUNCH = 1.1f
-    private const val PREDICTIVE_BACK_MIN_RECENTS_SCALE_HOME = 0.9f
-    private const val PREDICTIVE_BACK_MAX_FULLSCREEN_PROGRESS_LAUNCH = 0.1f
-    private const val PREDICTIVE_BACK_MIN_RECENTS_SCALE_SCROLL = 0.95f
-    private const val PREDICTIVE_BACK_MIN_TASK_MODALNESS = 0.8f
+    private class BgLauncherState(id: Int, flags: Int) : RecentsState(id, flags) {
+        override fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
+            floatArrayOf(NO_SCALE, 1f)
+    }
 
-    const val DEFAULT_STATE_ORDINAL = 0
-    const val MODAL_TASK_ORDINAL = 1
-    const val BACKGROUND_APP_ORDINAL = 2
-    const val HOME_STATE_ORDINAL = 3
-    const val BG_LAUNCHER_ORDINAL = 4
-    const val OVERVIEW_SPLIT_SELECT_ORDINAL = 5
-    const val HIDDEN_ORDINAL = 6
+    private class HiddenState(id: Int, flags: Int) : RecentsState(id, flags) {
+        override fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
+            floatArrayOf(NO_SCALE, 1f)
+    }
 
-    private val sAllStates = arrayOfNulls<RecentsState>(7)
+    override fun equals(other: Any?) =
+        when (other) {
+            is RecentsState -> other === this
+            is LauncherState -> other === this.toLauncherState()
+            else -> false
+        }
 
-    @JvmField
-    val DEFAULT: RecentsState =
-        RecentsState(
-            DEFAULT_STATE_ORDINAL,
-            (FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
-                FLAG_OVERVIEW_ACTIONS or
-                FLAG_SCRIM or
-                FLAG_LIVE_TILE or
-                FLAG_RECENTS_VIEW_VISIBLE or
-                FLAG_ADD_DESK_BUTTON or
-                FLAG_IS_IN_OVERVIEW or
-                FLAG_IS_TASK_VIEW_INTERACTIVE or
-                FLAG_MEMINFO),
-        )
-    @JvmField
-    val MODAL_TASK: RecentsState =
-        ModalState(
-            MODAL_TASK_ORDINAL,
-            (FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
-                FLAG_OVERVIEW_ACTIONS or
-                FLAG_MODAL or
-                FLAG_SHOW_AS_GRID or
-                FLAG_SCRIM or
-                FLAG_LIVE_TILE or
-                FLAG_RECENTS_VIEW_VISIBLE or
-                FLAG_IS_IN_OVERVIEW or
-                FLAG_MEMINFO),
-        )
-    @JvmField
-    val BACKGROUND_APP: RecentsState =
-        BackgroundAppState(
-            BACKGROUND_APP_ORDINAL,
-            (FLAG_DISABLE_RESTORE_ABSOLUTE or
-                BaseState.FLAG_NON_INTERACTIVE or
-                FLAG_FULL_SCREEN or
-                FLAG_RECENTS_VIEW_VISIBLE or
-                FLAG_TASK_THUMBNAIL_SPLASH),
-        )
-    @Deprecated("Use HIDDEN instead for RecentsWindowManager")
-    @JvmField
-    val HOME: RecentsState = RecentsState(HOME_STATE_ORDINAL, 0)
-    @Deprecated("Use HIDDEN instead for RecentsWindowManager")
-    @JvmField
-    val BG_LAUNCHER: RecentsState = BgLauncherState(BG_LAUNCHER_ORDINAL, 0)
-    @JvmField
-    val OVERVIEW_SPLIT_SELECT: RecentsState =
-        RecentsState(
-            OVERVIEW_SPLIT_SELECT_ORDINAL,
-            (FLAG_SHOW_AS_GRID or
-                FLAG_SCRIM or
-                FLAG_RECENTS_VIEW_VISIBLE or
-                FLAG_CLOSE_POPUPS or
-                FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
-                FLAG_IS_IN_OVERVIEW),
-        )
-    @JvmField val HIDDEN: RecentsState = HiddenState(HIDDEN_ORDINAL, flags = 0)
+    companion object {
+        private val FLAG_MODAL = BaseState.getFlag(0)
+        private val FLAG_CLEAR_ALL_BUTTON = BaseState.getFlag(1)
+        private val FLAG_FULL_SCREEN = BaseState.getFlag(2)
+        private val FLAG_OVERVIEW_ACTIONS = BaseState.getFlag(3)
+        private val FLAG_SHOW_AS_GRID = BaseState.getFlag(4)
+        private val FLAG_SCRIM = BaseState.getFlag(5)
+        private val FLAG_LIVE_TILE = BaseState.getFlag(6)
+        private val FLAG_RECENTS_VIEW_VISIBLE = BaseState.getFlag(7)
+        private val FLAG_TASK_THUMBNAIL_SPLASH = BaseState.getFlag(8)
+        private val FLAG_ADD_DESK_BUTTON = BaseState.getFlag(9)
+        private val FLAG_IS_IN_OVERVIEW = BaseState.getFlag(10)
+        private val FLAG_MEMINFO = BaseState.getFlag(11)
 
-    private val SYSTEM_OVERVIEW_BLUR_ENABLED =
-        SystemProperties.getBoolean("ro.launcher.depth.overview", true)
+        private const val PREDICTIVE_BACK_DURATION = 1000L
+        private const val PREDICTIVE_BACK_MAX_RECENTS_SCALE_LAUNCH = 1.1f
+        private const val PREDICTIVE_BACK_MIN_RECENTS_SCALE_HOME = 0.9f
+        private const val PREDICTIVE_BACK_MAX_FULLSCREEN_PROGRESS_LAUNCH = 0.1f
+        private const val PREDICTIVE_BACK_MIN_RECENTS_SCALE_SCROLL = 0.95f
+        private const val PREDICTIVE_BACK_MIN_TASK_MODALNESS = 0.8f
 
-    /** Returns the corresponding RecentsState from ordinal provided */
-    @JvmStatic fun stateFromOrdinal(ordinal: Int) = sAllStates[ordinal]!!
+        const val DEFAULT_STATE_ORDINAL = 0
+        const val MODAL_TASK_ORDINAL = 1
+        const val BACKGROUND_APP_ORDINAL = 2
+        const val HOME_STATE_ORDINAL = 3
+        const val BG_LAUNCHER_ORDINAL = 4
+        const val OVERVIEW_SPLIT_SELECT_ORDINAL = 5
+        const val HIDDEN_ORDINAL = 6
 
-    @JvmStatic fun values() = sAllStates.copyOf(sAllStates.size)
+        private val sAllStates = arrayOfNulls<RecentsState>(7)
 
-    private const val NO_OFFSET = 0f
-    private const val NO_SCALE = 1f
-  }
+        @JvmField
+        val DEFAULT: RecentsState =
+            RecentsState(
+                DEFAULT_STATE_ORDINAL,
+                (FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
+                    FLAG_CLEAR_ALL_BUTTON or
+                    FLAG_OVERVIEW_ACTIONS or
+                    FLAG_SHOW_AS_GRID or
+                    FLAG_SCRIM or
+                    FLAG_LIVE_TILE or
+                    FLAG_RECENTS_VIEW_VISIBLE or
+                    FLAG_ADD_DESK_BUTTON or
+                    FLAG_IS_IN_OVERVIEW or
+                    FLAG_IS_TASK_VIEW_INTERACTIVE or
+                    FLAG_MEMINFO),
+            )
+        @JvmField
+        val MODAL_TASK: RecentsState =
+            ModalState(
+                MODAL_TASK_ORDINAL,
+                (FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
+                    FLAG_OVERVIEW_ACTIONS or
+                    FLAG_MODAL or
+                    FLAG_SHOW_AS_GRID or
+                    FLAG_SCRIM or
+                    FLAG_LIVE_TILE or
+                    FLAG_RECENTS_VIEW_VISIBLE or
+                    FLAG_IS_IN_OVERVIEW or
+                    FLAG_MEMINFO),
+            )
+        @JvmField
+        val BACKGROUND_APP: RecentsState =
+            BackgroundAppState(
+                BACKGROUND_APP_ORDINAL,
+                (FLAG_DISABLE_RESTORE_ABSOLUTE or
+                    BaseState.FLAG_NON_INTERACTIVE or
+                    FLAG_FULL_SCREEN or
+                    FLAG_RECENTS_VIEW_VISIBLE or
+                    FLAG_TASK_THUMBNAIL_SPLASH),
+            )
+        @Deprecated("Use HIDDEN instead for RecentsWindowManager")
+        @JvmField
+        val HOME: RecentsState = RecentsState(HOME_STATE_ORDINAL, 0)
+        @Deprecated("Use HIDDEN instead for RecentsWindowManager")
+        @JvmField
+        val BG_LAUNCHER: RecentsState = BgLauncherState(BG_LAUNCHER_ORDINAL, 0)
+        @JvmField
+        val OVERVIEW_SPLIT_SELECT: RecentsState =
+            RecentsState(
+                OVERVIEW_SPLIT_SELECT_ORDINAL,
+                (FLAG_SHOW_AS_GRID or
+                    FLAG_SCRIM or
+                    FLAG_RECENTS_VIEW_VISIBLE or
+                    FLAG_CLOSE_POPUPS or
+                    FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
+                    FLAG_IS_IN_OVERVIEW),
+            )
+        @JvmField val HIDDEN: RecentsState = HiddenState(HIDDEN_ORDINAL, flags = 0)
+
+        private val SYSTEM_OVERVIEW_BLUR_ENABLED =
+            SystemProperties.getBoolean("ro.launcher.depth.overview", true)
+
+        /** Returns the corresponding RecentsState from ordinal provided */
+        @JvmStatic fun stateFromOrdinal(ordinal: Int) = sAllStates[ordinal]!!
+
+        @JvmStatic fun values() = sAllStates.copyOf(sAllStates.size)
+
+        private const val NO_OFFSET = 0f
+        private const val NO_SCALE = 1f
+    }
 }

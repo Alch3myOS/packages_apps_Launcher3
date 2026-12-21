@@ -313,6 +313,30 @@ public class InputConsumerUtilsTest {
     }
 
     @Test
+    public void testNewBaseConsumer_separateOverviewShowing_returnsLauncherInputConsumer() {
+        when(mContainerInterface.isResumed()).thenReturn(true);
+        when(mContainerInterface.isSeparateOverviewShowing()).thenReturn(true);
+        when(mRunningTask.isHomeTask()).thenReturn(false);
+
+        assertCorrectInputConsumer(
+                this::createBaseInputConsumer,
+                LauncherInputConsumer.class,
+                InputConsumer.TYPE_LAUNCHER);
+    }
+
+    @Test
+    public void testNewBaseConsumer_appOverSeparateOverview_returnsOtherActivityInputConsumer() {
+        when(mContainerInterface.isResumed()).thenReturn(false);
+        when(mContainerInterface.isSeparateOverviewShowing()).thenReturn(false);
+        when(mRunningTask.isHomeTask()).thenReturn(false);
+
+        assertCorrectInputConsumer(
+                this::createBaseInputConsumer,
+                OtherActivityInputConsumer.class,
+                InputConsumer.TYPE_OTHER_ACTIVITY);
+    }
+
+    @Test
     public void testNewBaseConsumer_shellNoWindowFocus_returnsLauncherWithoutFocusInputConsumer() {
         when(mContainerInterface.isResumed()).thenReturn(true);
         when(mBaseDragLayer.hasWindowFocus()).thenReturn(false);

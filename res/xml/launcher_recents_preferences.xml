@@ -25,6 +25,14 @@
         android:summary="@string/alch3my_recents_settings_summary"
         android:icon="@drawable/ic_settings_recents">
 
+        <SwitchPreferenceCompat
+            android:key="pref_alch3my_recents_enabled"
+            android:title="@string/alch3my_recents_enabled_title"
+            android:summary="@string/alch3my_recents_enabled_summary"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
         <com.android.launcher3.settings.Alch3myRecentsPreviewPreference
             android:key="alch3my_recents_preview"
             android:persistent="false" />
@@ -37,8 +45,17 @@
                 android:title="@string/alch3my_recents_creations"
                 android:summary="@string/alch3my_recents_preset_summary"
                 android:defaultValue="arcane"
-                android:entries="@array/alch3my_recents_preset_entries"
-                android:entryValues="@array/alch3my_recents_preset_values" />
+                android:entries="@array/alch3my_recents_creation_entries"
+                android:entryValues="@array/alch3my_recents_creation_values" />
+            <Preference
+                android:key="@string/alch3my_recents_key_randomize"
+                android:title="@string/alch3my_recents_randomize"
+                android:summary="@string/alch3my_recents_randomize_summary"
+                android:persistent="false" />
+            <Preference
+                android:key="@string/alch3my_recents_key_randomize_undo"
+                android:title="@string/alch3my_recents_randomize_undo"
+                android:persistent="false" />
         </PreferenceCategory>
 
         <PreferenceCategory
@@ -76,6 +93,7 @@
             <com.android.launcher3.settings.preferences.CustomSeekBarPreference
                 android:key="@string/alch3my_recents_key_bounce"
                 android:title="@string/alch3my_recents_bounce"
+                android:summary="@string/alch3my_recents_bounce_summary"
                 android:defaultValue="35"
                 android:max="100"
                 android:min="0"
@@ -89,6 +107,13 @@
                 android:min="0"
                 settings:units="%"
                 android:persistent="true" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_velocity_tilt"
+                android:title="@string/alch3my_recents_velocity_tilt"
+                android:summary="@string/alch3my_recents_velocity_tilt_summary"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
             <SwitchPreferenceCompat
                 android:key="@string/alch3my_recents_key_stagger"
                 android:title="@string/alch3my_recents_stagger"
@@ -186,22 +211,22 @@
                 android:persistent="true"
                 launcher:iconSpaceReserved="false" />
 
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_app_accent_glow"
+                android:title="@string/alch3my_recents_app_accent_glow"
+                android:summary="@string/alch3my_recents_app_accent_glow_summary"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+
             <com.android.launcher3.settings.preferences.CustomSeekBarPreference
                 android:key="@string/alch3my_recents_key_card_elevation"
                 android:title="@string/alch3my_recents_card_elevation"
+                android:summary="@string/alch3my_recents_card_elevation_summary"
                 android:defaultValue="8"
                 android:max="24"
                 android:min="0"
                 settings:units="dp"
-                android:persistent="true" />
-
-            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
-                android:key="@string/alch3my_recents_key_surface_alpha"
-                android:title="@string/alch3my_recents_surface_alpha"
-                android:defaultValue="60"
-                android:max="100"
-                android:min="0"
-                settings:units="%"
                 android:persistent="true" />
 
             <com.android.launcher3.settings.preferences.CustomSeekBarPreference
@@ -311,6 +336,20 @@
                 android:persistent="true"
                 launcher:iconSpaceReserved="false" />
             <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_invert_swipe"
+                android:title="@string/alch3my_recents_invert_swipe"
+                android:summary="@string/alch3my_recents_invert_swipe_summary"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_pull_down_clear_all"
+                android:title="@string/alch3my_recents_pull_down_clear_all"
+                android:summary="@string/alch3my_recents_pull_down_clear_all_summary"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
                 android:key="@string/alch3my_recents_key_newest_right"
                 android:title="@string/alch3my_recents_newest_right"
                 android:defaultValue="false"
@@ -331,6 +370,7 @@
             <SwitchPreferenceCompat
                 android:key="@string/alch3my_recents_key_low_res"
                 android:title="@string/alch3my_recents_low_res"
+                android:summary="@string/alch3my_recents_low_res_summary"
                 android:defaultValue="false"
                 android:persistent="true"
                 launcher:iconSpaceReserved="false" />
@@ -359,6 +399,14 @@
                 android:defaultValue="top"
                 android:entries="@array/alch3my_recents_info_placement_entries"
                 android:entryValues="@array/alch3my_recents_info_placement_values" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="@string/alch3my_recents_key_surface_alpha"
+                android:title="@string/alch3my_recents_info_opacity"
+                android:defaultValue="60"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:persistent="true" />
             <SwitchPreferenceCompat
                 android:key="@string/alch3my_recents_key_show_ram"
                 android:title="@string/alch3my_recents_show_ram"
@@ -376,6 +424,19 @@
                 android:defaultValue="frosted"
                 android:entries="@array/alch3my_recents_action_style_entries"
                 android:entryValues="@array/alch3my_recents_action_style_values" />
+            <SwitchPreferenceCompat
+                android:key="@string/alch3my_recents_key_quick_layout_switcher"
+                android:title="@string/alch3my_recents_quick_layout_switcher"
+                android:summary="@string/alch3my_recents_quick_layout_switcher_summary"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <MultiSelectListPreference
+                android:key="@string/alch3my_recents_key_layout_favorites"
+                android:title="@string/alch3my_recents_layout_favorites"
+                android:entries="@array/alch3my_recents_layout_entries"
+                android:entryValues="@array/alch3my_recents_layout_values"
+                android:persistent="false" />
             <ListPreference
                 android:key="@string/alch3my_recents_key_action_order"
                 android:title="@string/alch3my_recents_action_order"
@@ -407,6 +468,56 @@
             <SwitchPreferenceCompat
                 android:key="@string/alch3my_recents_key_action_clear_all"
                 android:title="@string/alch3my_recents_action_clear_all"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:key="alch3my_category_stock"
+            android:title="@string/alch3my_recents_stock_category">
+            <SwitchPreferenceCompat
+                android:key="pref_recents_scroll_vibrate"
+                android:title="@string/recents_scroll_vibrate_title"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <com.android.launcher3.settings.preferences.CustomSeekBarPreference
+                android:key="pref_recents_opacity"
+                android:title="@string/background_opacity_title"
+                android:persistent="true"
+                android:max="100"
+                android:min="0"
+                settings:units="%"
+                android:defaultValue="40" />
+            <SwitchPreferenceCompat
+                android:key="pref_recents_meminfo"
+                android:title="@string/recents_meminfo_title"
+                android:defaultValue="false"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="pref_recents_meminfo_zram"
+                android:title="@string/recents_meminfo_zram_title"
+                android:defaultValue="false"
+                android:persistent="true"
+                android:dependency="pref_recents_meminfo"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="pref_recents_screenshot"
+                android:title="@string/recents_screenshot_title"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="pref_recents_lens"
+                android:title="@string/recents_lens_title"
+                android:defaultValue="true"
+                android:persistent="true"
+                launcher:iconSpaceReserved="false" />
+            <SwitchPreferenceCompat
+                android:key="pref_recents_clear_all"
+                android:title="@string/recents_clear_all_title"
                 android:defaultValue="true"
                 android:persistent="true"
                 launcher:iconSpaceReserved="false" />

@@ -6,6 +6,12 @@ package com.android.launcher3.alch3my.recents;
 
 /** Reusable geometry for the live Recents cards and the settings preview. */
 public final class RecentsLayoutTransform {
+  public static final float MAX_VISIBLE_OFFSET = 10.5f;
+
+  private static final float EYE_DISTANCE = 1.55f;
+
+  private static final float POINTS_PER_INCH = 72f;
+
   public float tx;
   public float ty;
   public float scale;
@@ -53,7 +59,7 @@ public final class RecentsLayoutTransform {
       elevation = clamp(1f - Math.min(a, 3f) * 0.22f, 0.25f, 1f);
     } else if (Alch3myRecentsPrefs.LAYOUT_CUBE.equals(layout)) {
       tx = o * w;
-      originX = o < 0f ? 1f : 0f;
+      originX = a < 0.001f ? 0.5f : (o < 0f ? 1f : 0f);
       ry = 90f * clamp(o, -1f, 1f) * Math.min(depth, 1f);
       alpha = a >= 1f ? 0f : 1f;
       z = -a;
@@ -145,7 +151,7 @@ public final class RecentsLayoutTransform {
         elevation = 1.25f;
       }
     } else if (Alch3myRecentsPrefs.LAYOUT_ROLODEX.equals(layout)) {
-      float angle = o * 38f * Math.max(depth, 0.3f);
+      float angle = o * (47f + 10f * depth);
       double rad = Math.toRadians(angle);
       float r = h * 0.86f;
       float cz = (float) Math.cos(rad);
@@ -316,6 +322,20 @@ public final class RecentsLayoutTransform {
     result.z = z;
     result.depthShade = depthShade;
     result.elevation = elevation;
+  }
+
+  void setPlain() {
+    tx = ty = rx = ry = rz = z = depthShade = 0f;
+    scale = alpha = elevation = 1f;
+    originX = originY = 0.5f;
+  }
+
+  public static float cameraDistance(float cardWidth, float cardHeight, int densityDpi) {
+    return EYE_DISTANCE * Math.max(cardWidth, cardHeight) * densityDpi / POINTS_PER_INCH;
+  }
+
+  public static float pivotShift(float origin, float viewSize, float cardSize) {
+    return (origin - 0.5f) * (cardSize - viewSize);
   }
 
   private static float clamp(float value, float min, float max) {

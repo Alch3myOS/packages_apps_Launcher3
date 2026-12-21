@@ -10,8 +10,10 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
@@ -24,12 +26,22 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.OverScroller;
+import android.widget.TextView;
+import androidx.dynamicanimation.animation.FloatValueHolder;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
 import com.android.app.animation.Interpolators;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.quickstep.RemoteTargetGluer.RemoteTargetHandle;
+import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
 import com.android.quickstep.task.thumbnail.TaskContentView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.TaskView;
@@ -41,9 +53,25 @@ import java.util.Map;
 public final class Alch3myRecentsLayoutEngine
     implements SharedPreferences.OnSharedPreferenceChangeListener {
   private static final String TAG = "Alch3myRecentsLayout";
+  private static final float MAX_VELOCITY_TILT_DEG = 11f;
+  private static final float MAX_REFLECTION_OFFSET = 1.6f;
+  private static final float SETTLE_SPRING_RANGE = 0.35f;
+
+  private static final int MAX_ENTER_TURNS = 5;
+  private static final float SCROLL_VELOCITY_MAX_AGE_SEC = 0.1f;
+
+  private static final long WINDOW_FRAME_DURATION = 150;
+
+  private static final long WINDOW_RELEASE_DURATION = 220;
+
+  private static final int GRID_TOP_DP = 16;
+
+  private static final int GRID_BOTTOM_DP = 96;
 
   private final RecentsView<?, ?> mRecentsView;
   private final Context mContext;
+  private final float mDensity;
+  private final int mDensityDpi;
   private final SharedPreferences mPreferences;
   private final RecentsLayoutTransform mLayoutTransform = new RecentsLayoutTransform();
   private final Alch3myTaskReflectionRenderer mReflectionRenderer;
@@ -53,37 +81,142 @@ public final class Alch3myRecentsLayoutEngine
         public void getOutline(View view, android.graphics.Outline outline) {
           float radius = mResolvedSpec == null ? dpToPx(24) : dpToPx(mResolvedSpec.cornerRadius);
           outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+          outline.setAlpha(0.99f);
         }
       };
 
   private boolean mActive;
+  private boolean mPrepared;
+  private boolean mStyleDirty = true;
   private boolean mExiting;
   private boolean mPreferencesRegistered;
   private boolean mFocusAdjusted;
   private RecentsThemeSpec mResolvedSpec;
+  private boolean mIsVerticalLayout;
+  private boolean mIsGridLayout;
+  private final RecentsGrid mGrid;
+  private View mInfoView;
+
+  private int mGridFirst = -1;
+
+  private int mGridLast = -1;
+  private float mCardWidthFraction = 0.60f;
+  private float mCardWidth;
+  private float mCardHeight;
   private BackdropDrawable mBackdropDrawable;
   private ValueAnimator mEnterAnimator;
   private ValueAnimator mTaskLaunchAnimator;
   private final Map<TaskView, RecallCardOverlayDrawable> mTaskOverlays = new IdentityHashMap<>();
-  private final Map<View, Drawable> mHeaderBackgrounds = new IdentityHashMap<>();
+  private final Map<TaskView, StockChrome> mStockChrome = new IdentityHashMap<>();
   private float mEnterProgress = 1f;
+  private TaskView mEnterAnchor;
+  private TaskView mWindowCard;
+  private final RectF mWindowBounds = new RectF();
+  private float mWindowCardX;
+  private float mWindowCardY;
+  private float mWindowCardScaleX;
+  private float mWindowCardScaleY;
+  private float mWindowCardHomeX;
+  private float mWindowCardHomeY;
+  private final RecentsLayoutTransform mWindowCardRest = new RecentsLayoutTransform();
+  private float mWindowFrame;
+  private float mExitFrom = 1f;
+  private ValueAnimator mWindowFrameAnimator;
+  private float mWindowHold;
+  private ValueAnimator mWindowHoldAnimator;
+  private boolean mWindowMoved;
+  private TaskView mReflectionCard;
+  private float mReflectionStrength;
+  private ValueAnimator mReflectionAnimator;
+  private boolean mOpenedFromApp;
+  private float mClearedProgress;
+  private ValueAnimator mClearedAnimator;
+  private boolean mUpdateRequested;
+  private boolean mRestyleRequested;
+  private SpringAnimation mSettleSpring;
+  private float mSettleScroll;
+  private float mSettleTarget;
+  private float mReleaseBias;
+  private boolean mReleasing;
+  private boolean mSettling;
+  private float mScrollVelocity;
   private float mTaskLaunchProgress;
   private TaskView mOpeningTaskView;
   private Runnable mPendingTaskLaunch;
   private int mLastPage = -1;
 
+  private int mGridReveal = -1;
+  private int mLastPrimaryScroll;
+  private long mLastScrollTimeNs;
+  private boolean mHasScrollSample;
+  private float mVelocityTilt;
+  private boolean mTiltDecayScheduled;
+  private float mPullClearProgress;
+  private final Runnable mTiltDecayRunnable =
+      new Runnable() {
+        @Override
+        public void run() {
+          mTiltDecayScheduled = false;
+          if (!mActive || mExiting || mResolvedSpec == null || !mResolvedSpec.velocityTilt) {
+            mVelocityTilt = 0f;
+            return;
+          }
+          mVelocityTilt *= 0.80f;
+          if (Math.abs(mVelocityTilt) < 0.08f) {
+            mVelocityTilt = 0f;
+          }
+          requestUpdate();
+          if (mVelocityTilt != 0f) {
+            mTiltDecayScheduled = true;
+            mRecentsView.postOnAnimation(this);
+          }
+        }
+      };
+
   public Alch3myRecentsLayoutEngine(RecentsView<?, ?> recentsView) {
     mRecentsView = recentsView;
     mContext = recentsView.getContext();
-    mReflectionRenderer =
-        new Alch3myTaskReflectionRenderer(mContext.getResources().getDisplayMetrics().density);
+    mDensity = mContext.getResources().getDisplayMetrics().density;
+    mDensityDpi = mContext.getResources().getDisplayMetrics().densityDpi;
+    mReflectionRenderer = new Alch3myTaskReflectionRenderer(mDensity);
+    mGrid = new RecentsGrid(mContext, mDensity, this::requestUpdate);
     mPreferences = Alch3myRecentsPrefs.getPreferences(mContext);
     Alch3myRecentsPrefs.ensureRuntimeDefaults(mContext);
+  }
+
+  public void preparePresentation() {
+    if (mActive) {
+      return;
+    }
+    if (mPrepared) {
+      update();
+      return;
+    }
+    mPrepared = true;
+    mExiting = false;
+    mGridReveal = 0;
+    TaskView runningTaskView = mRecentsView.getRunningTaskView();
+    mOpenedFromApp = isApp(runningTaskView);
+    if (mStyleDirty || mResolvedSpec == null) {
+      applyVisualStyle();
+    } else {
+      applyMissingTaskStyles();
+    }
+    applyBackdrop();
+    mRecentsView.setAlch3myRecentsBlurOverride(true);
+    applyWindowBlur();
+    startEnterAnimation(runningTaskView);
+    update();
+  }
+
+  private boolean isApp(TaskView taskView) {
+    return taskView != null && taskView != mRecentsView.getHomeTaskView();
   }
 
   public void setActive(boolean active) {
     if (mActive == active) {
       if (active) {
+        mPrepared = false;
         if (mExiting) {
           mExiting = false;
           if (!mPreferencesRegistered) {
@@ -91,38 +224,70 @@ public final class Alch3myRecentsLayoutEngine
             mPreferencesRegistered = true;
           }
           applyWindowBlur();
-          startEnterAnimation();
+          startEnterAnimation(null);
         }
-        applyVisualStyle();
+        if (mStyleDirty || mResolvedSpec == null) {
+          applyVisualStyle();
+        } else {
+          applyMissingTaskStyles();
+        }
         update();
+      } else if (mPrepared) {
+        mPrepared = false;
+        cancelEnterAnimation();
+        forgetWindow();
+        resetMotion();
+        resetTaskViews();
+        mRecentsView.setBackground(null);
+        clearWindowBlur();
+        mRecentsView.setAlch3myRecentsBlurOverride(false);
+        mRecentsView.invalidate();
       }
       return;
     }
+    boolean wasPrepared = mPrepared;
     mActive = active;
+    mPrepared = false;
     if (active) {
       mExiting = false;
       mFocusAdjusted = false;
       mLastPage = mRecentsView.getCurrentPage();
+      if (!wasPrepared) {
+        mOpenedFromApp = isApp(mRecentsView.getRunningTaskView());
+        mGridReveal = 0;
+      }
+      resetMotion();
       if (!mPreferencesRegistered) {
         mPreferences.registerOnSharedPreferenceChangeListener(this);
         mPreferencesRegistered = true;
       }
-      applyVisualStyle();
-      applyBackdrop();
+      if (!wasPrepared || mStyleDirty || mResolvedSpec == null) {
+        applyVisualStyle();
+      } else {
+        useCarousel();
+        applyMissingTaskStyles();
+      }
+      if (!wasPrepared || mBackdropDrawable == null) {
+        applyBackdrop();
+      }
       mRecentsView.setAlch3myRecentsBlurOverride(true);
       applyWindowBlur();
-      startEnterAnimation();
+      if (!wasPrepared) {
+        startEnterAnimation(mRecentsView.getRunningTaskView());
+      }
       update();
     } else {
+      mGridFirst = mGridLast = -1;
       cancelEnterAnimation();
+      forgetWindow();
       cancelTaskLaunch(false);
+      resetMotion();
       if (mPreferencesRegistered) {
         mPreferences.unregisterOnSharedPreferenceChangeListener(this);
         mPreferencesRegistered = false;
       }
       resetTaskViews();
-      mTaskOverlays.clear();
-      mHeaderBackgrounds.clear();
+      mStyleDirty = true;
       mRecentsView.setBackground(null);
       clearWindowBlur();
       mRecentsView.setAlch3myRecentsBlurOverride(false);
@@ -131,9 +296,11 @@ public final class Alch3myRecentsLayoutEngine
   }
 
   public void prepareExit() {
-    if (!mActive || mExiting) {
+    if (!(mActive || mPrepared) || mExiting) {
       return;
     }
+    resetVelocityTilt();
+    setPullDownClearProgress(0f);
     if (isTaskLaunchInProgress()) {
       clearWindowBlur();
       return;
@@ -147,6 +314,69 @@ public final class Alch3myRecentsLayoutEngine
     startExitAnimation();
   }
 
+  public boolean isSwipeInverted() {
+    if (mResolvedSpec != null) {
+      return mResolvedSpec.invertSwipe;
+    }
+    return Alch3myRecentsPrefs.getBoolean(mContext, Alch3myRecentsPrefs.KEY_INVERT_SWIPE, false);
+  }
+
+  public boolean isPullDownClearAllEnabled() {
+    return mActive
+        && !mExiting
+        && !mIsGridLayout
+        && !mIsVerticalLayout
+        && !mRecentsView.showAsGrid()
+        && mResolvedSpec != null
+        && mResolvedSpec.pullDownClearAll;
+  }
+
+  public void setPullDownClearProgress(float progress) {
+    float clamped = clamp(progress, 0f, 1f);
+    if (Math.abs(mPullClearProgress - clamped) < 0.004f
+        && !(clamped == 0f && mPullClearProgress != 0f)
+        && !(clamped == 1f && mPullClearProgress != 1f)) {
+      return;
+    }
+    mPullClearProgress = clamped;
+    if (mBackdropDrawable != null) {
+      mBackdropDrawable.setPullClearProgress(clamped);
+    }
+  }
+
+  private void resetMotion() {
+    resetVelocityTilt();
+    cancelSettleSpring();
+    setPullDownClearProgress(0f);
+    if (mClearedAnimator != null) {
+      mClearedAnimator.cancel();
+      mClearedAnimator = null;
+    }
+    mClearedProgress = 0f;
+  }
+
+  public void setCardsCleared(boolean cleared) {
+    if (mClearedAnimator != null) mClearedAnimator.cancel();
+    mClearedAnimator = ValueAnimator.ofFloat(mClearedProgress, cleared ? 1f : 0f);
+    mClearedAnimator.setDuration(260);
+    mClearedAnimator.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
+    mClearedAnimator.addUpdateListener(
+        animation -> {
+          mClearedProgress = (float) animation.getAnimatedValue();
+          requestUpdate();
+        });
+    mClearedAnimator.start();
+  }
+
+  private void resetVelocityTilt() {
+    mVelocityTilt = 0f;
+    mHasScrollSample = false;
+    if (mTiltDecayScheduled) {
+      mRecentsView.removeCallbacks(mTiltDecayRunnable);
+      mTiltDecayScheduled = false;
+    }
+  }
+
   public boolean startTaskLaunch(TaskView taskView, Runnable launchAction) {
     if (!mActive || taskView == null || launchAction == null) {
       return false;
@@ -158,8 +388,7 @@ public final class Alch3myRecentsLayoutEngine
     mOpeningTaskView = taskView;
     mPendingTaskLaunch = launchAction;
     if (mResolvedSpec == null
-        || !mResolvedSpec.zoomOpen
-        || Alch3myRecentsPrefs.LAYOUT_GRID.equals(mResolvedSpec.layout)) {
+        || !mResolvedSpec.zoomOpen) {
       mTaskLaunchProgress = 1f;
       mPendingTaskLaunch = null;
       clearWindowBlur();
@@ -178,7 +407,7 @@ public final class Alch3myRecentsLayoutEngine
     mTaskLaunchAnimator.addUpdateListener(
         animation -> {
           mTaskLaunchProgress = (float) animation.getAnimatedValue();
-          update();
+          requestUpdate();
         });
     mTaskLaunchAnimator.addListener(
         new AnimatorListenerAdapter() {
@@ -206,6 +435,7 @@ public final class Alch3myRecentsLayoutEngine
   }
 
   public void refreshStyle() {
+    mStyleDirty = true;
     if (!mActive) return;
     applyVisualStyle();
     applyBackdrop();
@@ -215,119 +445,642 @@ public final class Alch3myRecentsLayoutEngine
 
   @Override
   public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
-    if (!mActive) return;
-    mExiting = false;
-    cancelEnterAnimation();
-    applyVisualStyle();
-    applyBackdrop();
-    applyWindowBlur();
-    update();
+    if (Alch3myRecentsPrefs.isRecentsKey(key)) requestRestyle();
+  }
+
+  public void requestRestyle() {
+    mStyleDirty = true;
+    if (!mActive || mRestyleRequested) return;
+    mRestyleRequested = true;
+    mRecentsView.postOnAnimation(
+        () -> {
+          mRestyleRequested = false;
+          if (!mActive || mExiting) return;
+          cancelEnterAnimation();
+          cancelSettleSpring();
+          refreshStyle();
+        });
+  }
+
+  public void requestUpdate() {
+    if (!mActive && !mPrepared) return;
+    mUpdateRequested = true;
+    mRecentsView.invalidate();
+  }
+
+  public void flushUpdate() {
+    if (mUpdateRequested) {
+      update();
+    } else if (mWindowMoved && mWindowCard != null && mWindowHold >= 1f) {
+      placeAroundWindow();
+    }
+    mWindowMoved = false;
   }
 
   public void update() {
-    if (!mActive) {
+    mUpdateRequested = false;
+    if (!mActive && !mPrepared) {
       return;
     }
+    int viewWidth = mRecentsView.getWidth();
+    int viewHeight = mRecentsView.getHeight();
     if (mBackdropDrawable != null) {
-      mBackdropDrawable.setBounds(0, 0, mRecentsView.getWidth(), mRecentsView.getHeight());
+      mBackdropDrawable.setBounds(0, 0, viewWidth, viewHeight);
       mBackdropDrawable.setProgress(mEnterProgress);
     }
-    if (mResolvedSpec == null) {
+    if (mResolvedSpec == null || mStyleDirty) {
       applyVisualStyle();
     }
     applyMissingTaskStyles();
-    adjustInitialFocusIfNeeded();
-    if (mRecentsView.getWidth() <= 0 || mRecentsView.getHeight() <= 0) {
+    adoptNewWindowCard();
+    if (mActive) {
+      adjustInitialFocusIfNeeded();
+    }
+    if (viewWidth <= 0 || viewHeight <= 0) {
       return;
     }
-    if (mRecentsView.showAsGrid() || Alch3myRecentsPrefs.LAYOUT_GRID.equals(mResolvedSpec.layout)) {
+    if (mIsGridLayout) {
+      updateGrid(viewWidth, viewHeight);
+      return;
+    }
+    if (mRecentsView.showAsGrid()) {
+      resetVelocityTilt();
       for (TaskView taskView : mRecentsView.getTaskViews()) {
-        taskView.setAlch3myReflectionEnabled(false);
+        if (taskView.isAlch3myReflectionEnabled()) {
+          taskView.setAlch3myReflectionEnabled(false);
+        }
       }
       resetTaskTransforms();
       return;
     }
 
-    int primaryScroll = mRecentsView.getPagedOrientationHandler().getPrimaryScroll(mRecentsView);
-    boolean primaryHorizontal =
-        Math.abs(mRecentsView.getPagedOrientationHandler().getDegreesRotated()) % 180f == 0f;
+    RecentsPagedOrientationHandler orientationHandler = mRecentsView.getPagedOrientationHandler();
+    int primaryScroll = orientationHandler.getPrimaryScroll(mRecentsView);
+    boolean primaryHorizontal = Math.abs(orientationHandler.getDegreesRotated()) % 180f == 0f;
     float depth = mResolvedSpec.depth;
-    boolean vertical = isVerticalLayout(mResolvedSpec.layout);
+    boolean vertical = mIsVerticalLayout;
+    boolean isRtl = mRecentsView.isRtl();
+    boolean newestRight = mResolvedSpec.newestRight;
+
+    sampleScroll(primaryScroll, viewWidth, isRtl, newestRight && !vertical);
+    float scroll = updateSettleSpring(primaryScroll);
+
+    measureCard(viewWidth, viewHeight);
+    float cardWidth = mCardWidth;
+    float cardHeight = mCardHeight;
+    int currentPage = mRecentsView.getCurrentPage();
+    if (mActive
+        && mResolvedSpec.haptics
+        && mLastPage >= 0
+        && currentPage != mLastPage
+        && !LauncherPrefs.RECENTS_SCROLL_VIBRATE.get(mContext)) {
+      mRecentsView.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+    }
+    mLastPage = currentPage;
+
+    boolean reflectionOn = reflectionEnabled();
+    for (int index = 0; index < mRecentsView.getChildCount(); index++) {
+      if (!(mRecentsView.getChildAt(index) instanceof TaskView)) continue;
+      TaskView taskView = (TaskView) mRecentsView.getChildAt(index);
+      int pageScroll = mRecentsView.getScrollForPage(index);
+      float w = taskView.getWidth() > 0 ? taskView.getWidth() : viewWidth;
+      float h = taskView.getHeight() > 0 ? taskView.getHeight() : viewHeight;
+      float unit = getPageUnit(index, vertical ? h : w);
+      float shift = primaryHorizontal ? taskView.getAlch3myReflow() : 0f;
+      float offset = (pageScroll + shift - scroll) / unit;
+      if (isRtl) {
+        offset = -offset;
+      }
+      if (newestRight && !vertical) {
+        offset = -offset;
+      }
+      boolean shown = taskView == mOpeningTaskView || taskView == mWindowCard;
+      taskView.setAlch3myReflectionEnabled(
+          reflectionOn && Math.abs(offset) < MAX_REFLECTION_OFFSET);
+      if (Math.abs(offset) > RecentsLayoutTransform.MAX_VISIBLE_OFFSET && !shown) {
+        taskView.hideAlch3myCard();
+        continue;
+      }
+      int distance = Math.round(Math.abs(offset));
+      float compensationX = getCompensationX(taskView);
+      float compensationY = getCompensationY(taskView);
+      updateAppColor(taskView);
+      RecentsLayoutTransform.calculate(
+          mLayoutTransform, mResolvedSpec.layout, offset, cardWidth, cardHeight, depth);
+      if (mLayoutTransform.alpha <= 0f && !shown) {
+        taskView.hideAlch3myCard();
+        continue;
+      }
+      if (mVelocityTilt != 0f) {
+        if (vertical) {
+          mLayoutTransform.rx -= mVelocityTilt * 0.85f;
+        } else {
+          mLayoutTransform.ry += mVelocityTilt;
+        }
+      }
+      applyTransform(
+          taskView,
+          cardWidth,
+          cardHeight,
+          offset,
+          distance,
+          compensationX,
+          compensationY,
+          vertical && primaryHorizontal ? 1f : 0f,
+          primaryHorizontal);
+    }
+  }
+
+  private void measureCard(int viewWidth, int viewHeight) {
     float cardScale = clamp(mResolvedSpec.cardScale, 0.75f, 1.2f);
-    float cardWidthFraction = getWidthFraction(mResolvedSpec.layout);
-    float viewportRatio =
-        clamp(mRecentsView.getWidth() / Math.max(1f, mRecentsView.getHeight()), 0.3f, 2.5f);
-    float cardWidth = mRecentsView.getWidth() * cardWidthFraction * cardScale;
+    float viewportRatio = clamp(viewWidth / Math.max(1f, viewHeight), 0.3f, 2.5f);
+    float cardWidth = viewWidth * mCardWidthFraction * cardScale;
     float thumbHeight = cardWidth / viewportRatio;
-    float maxCardHeight = mRecentsView.getHeight() * (vertical ? 0.60f : 0.66f);
+    float maxCardHeight = viewHeight * (mIsVerticalLayout ? 0.60f : 0.66f);
     float chrome = dpToPx(47);
     if (thumbHeight + chrome > maxCardHeight) {
       thumbHeight = Math.max(1f, maxCardHeight - chrome);
       cardWidth = thumbHeight * viewportRatio;
     }
-    float cardHeight = thumbHeight + chrome;
-    int currentPage = mRecentsView.getCurrentPage();
-    if (mResolvedSpec.haptics && mLastPage >= 0 && currentPage != mLastPage) {
-      mRecentsView.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE);
-    }
-    mLastPage = currentPage;
+    mCardWidth = cardWidth;
+    mCardHeight = thumbHeight + chrome;
+  }
 
-    for (TaskView taskView : mRecentsView.getTaskViews()) {
-      taskView.setAlch3myReflectionEnabled(reflectionEnabled());
-      int index = mRecentsView.indexOfChild(taskView);
-      if (index < 0) continue;
-      int pageScroll = mRecentsView.getScrollForPage(index);
-      float w = taskView.getWidth() > 0 ? taskView.getWidth() : mRecentsView.getWidth();
-      float h = taskView.getHeight() > 0 ? taskView.getHeight() : mRecentsView.getHeight();
-      float unit = getPageUnit(index, vertical ? h : w);
-      float offset = (pageScroll - primaryScroll) / unit;
-      if (mRecentsView.isRtl() && !vertical) {
-        offset = -offset;
+  public boolean aimAtCard(TaskView taskView, RemoteTargetHandle[] windows) {
+    RectF bounds = new RectF();
+    if (!getPreviewBounds(taskView, bounds)) return false;
+    if (windows.length > 1) {
+      for (RemoteTargetHandle window : windows) {
+        window.getTaskViewSimulator().setAlch3mySplitCard(bounds);
       }
-      if (mResolvedSpec.newestRight && !vertical) {
-        offset = -offset;
-      }
-      int distance = Math.round(Math.abs(offset));
-      float rawPrimaryStart = primaryHorizontal ? taskView.getLeft() : taskView.getTop();
-      float rawSecondaryStart = primaryHorizontal ? taskView.getTop() : taskView.getLeft();
-      float rawPrimarySize = mRecentsView.getPagedOrientationHandler().getPrimarySize(taskView);
-      float rawSecondarySize =
-          mRecentsView.getPagedOrientationHandler().getSecondaryDimension(taskView);
-      float primaryCenter =
-          mRecentsView.getPagedOrientationHandler().getPrimarySize(mRecentsView) * 0.5f;
-      float secondaryCenter =
-          mRecentsView.getPagedOrientationHandler().getSecondaryDimension(mRecentsView) * 0.5f;
-      float compensationPrimary =
-          primaryCenter - (rawPrimaryStart - primaryScroll + rawPrimarySize * 0.5f);
-      float compensationSecondary = secondaryCenter - (rawSecondaryStart + rawSecondarySize * 0.5f);
-      if (!mResolvedSpec.showAppPreviews) {
-        RecallCardOverlayDrawable overlay = mTaskOverlays.get(taskView);
-        Task task = taskView.getFirstTask();
-        if (overlay != null && task != null) {
-          overlay.setFallback(
-              task.icon,
-              task.colorBackground == 0 ? mResolvedSpec.accentColor : task.colorBackground);
-        }
-      }
-      applyLayoutTransform(
-          taskView,
-          mResolvedSpec.layout,
-          offset,
-          cardWidth,
-          cardHeight,
-          depth,
-          cardWidth / Math.max(w, 1f),
-          cardHeight / Math.max(h, 1f),
-          distance,
-          compensationPrimary,
-          compensationSecondary,
-          primaryHorizontal);
+      return true;
+    }
+    windows[0]
+        .getTaskViewSimulator()
+        .setAlch3myPreview(
+            bounds,
+            taskView.getWidth() - 2 * chromeToPx(TaskView.ALCH3MY_FRAME_DP),
+            taskView.getHeight()
+                - 2 * chromeToPx(TaskView.ALCH3MY_FRAME_DP)
+                - chromeToPx(TaskView.ALCH3MY_HEADER_DP),
+            dpToPx(getThumbnailRadius()));
+    return true;
+  }
+
+  public boolean followWindow(TaskView taskView) {
+    if (mExiting || mResolvedSpec == null || mRecentsView.showAsGrid()) return false;
+    setWindowCard(taskView);
+    if (mResolvedSpec.taskAnimations
+        && !Alch3myRecentsPrefs.ENTER_ANIM_NONE.equals(mResolvedSpec.enterAnim)) {
+      mWindowFrame = 0f;
+      mWindowFrameAnimator = ValueAnimator.ofFloat(0f, 1f);
+      mWindowFrameAnimator.setDuration(WINDOW_FRAME_DURATION);
+      mWindowFrameAnimator.setInterpolator(Interpolators.LINEAR);
+      mWindowFrameAnimator.addUpdateListener(
+          animation -> {
+            mWindowFrame = (float) animation.getAnimatedValue();
+            onWindowMoved();
+          });
+      mWindowFrameAnimator.start();
+    }
+    requestUpdate();
+    return true;
+  }
+
+  private void setWindowCard(TaskView taskView) {
+    forgetWindow();
+    mWindowCard = taskView;
+    mWindowHold = 1f;
+    if (mIsGridLayout) {
+      mWindowCardRest.setPlain();
+    } else {
+      RecentsLayoutTransform.calculate(
+          mWindowCardRest, mResolvedSpec.layout, 0f, mCardWidth, mCardHeight, mResolvedSpec.depth);
+    }
+    if (mEnterAnimator != null) mEnterAnchor = taskView;
+    if (reflectionEnabled()) {
+      mReflectionCard = taskView;
+      mReflectionStrength = 0f;
     }
   }
 
+  private void adoptNewWindowCard() {
+    if (!mRecentsView.isAlch3myCardAroundWindow()) return;
+    TaskView running = mRecentsView.getRunningTaskView();
+    if (running != null && running != mWindowCard) setWindowCard(running);
+  }
+
+  public void onWindowMoved() {
+    mWindowMoved = true;
+    mRecentsView.invalidate();
+  }
+
+  public void releaseWindow() {
+    if (mWindowCard == null) return;
+    endWindowFrame();
+    mWindowHoldAnimator = ValueAnimator.ofFloat(1f, 0f);
+    mWindowHoldAnimator.setDuration(WINDOW_RELEASE_DURATION);
+    mWindowHoldAnimator.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
+    mWindowHoldAnimator.addUpdateListener(
+        animation -> {
+          mWindowHold = (float) animation.getAnimatedValue();
+          if (mWindowHold <= 0f) endWindowHold();
+          requestUpdate();
+        });
+    mWindowHoldAnimator.start();
+    if (mReflectionCard != null) {
+      mReflectionAnimator = ValueAnimator.ofFloat(0f, 1f);
+      mReflectionAnimator.setDuration(WINDOW_RELEASE_DURATION);
+      mReflectionAnimator.setInterpolator(Interpolators.LINEAR);
+      mReflectionAnimator.addUpdateListener(
+          animation -> {
+            mReflectionStrength = (float) animation.getAnimatedValue();
+            if (mReflectionStrength >= 1f) endReflectionFade();
+            mRecentsView.invalidate();
+          });
+      mReflectionAnimator.start();
+    }
+  }
+
+  private void forgetWindow() {
+    endWindowFrame();
+    endWindowHold();
+    endReflectionFade();
+  }
+
+  private void endWindowFrame() {
+    stop(mWindowFrameAnimator);
+    mWindowFrameAnimator = null;
+    mWindowFrame = 1f;
+  }
+
+  private void endWindowHold() {
+    stop(mWindowHoldAnimator);
+    mWindowHoldAnimator = null;
+    mWindowHold = 0f;
+    mWindowCard = null;
+  }
+
+  private void endReflectionFade() {
+    stop(mReflectionAnimator);
+    mReflectionAnimator = null;
+    mReflectionCard = null;
+  }
+
+  private static void stop(ValueAnimator animator) {
+    if (animator == null) return;
+    animator.removeAllUpdateListeners();
+    animator.cancel();
+  }
+
+  private boolean measureAroundWindow() {
+    if (!mRecentsView.getAlch3myWindowBounds(mWindowBounds)) return false;
+    float viewWidth = mWindowCard.getWidth();
+    float viewHeight = mWindowCard.getHeight();
+    float frame = chromeToPx(TaskView.ALCH3MY_FRAME_DP);
+    float header = chromeToPx(TaskView.ALCH3MY_HEADER_DP);
+    float width = viewWidth - 2f * frame;
+    float height = viewHeight - 2f * frame - header;
+    if (width <= 0f || height <= 0f || mWindowBounds.isEmpty()) return false;
+    mWindowCardScaleX = mWindowBounds.width() / width;
+    mWindowCardScaleY = mWindowBounds.height() / height;
+    mWindowCardX = mWindowBounds.left + (viewWidth * 0.5f - frame) * mWindowCardScaleX;
+    mWindowCardY = mWindowBounds.top + (viewHeight * 0.5f - frame - header) * mWindowCardScaleY;
+    return true;
+  }
+
+  private float getWindowCardZ() {
+    double away = Math.hypot(mWindowCardX - mWindowCardHomeX, mWindowCardY - mWindowCardHomeY);
+    float near = Math.max(1f, mRecentsView.getWidth() * 0.25f);
+    return mWindowCardRest.z + 1.5f * clamp((float) away / near, 0f, 1f);
+  }
+
+  private boolean placeAroundWindow() {
+    if (!measureAroundWindow()) return false;
+    TaskView taskView = mWindowCard;
+    float alpha = mWindowFrame * (mExiting ? mEnterProgress / mExitFrom : 1f);
+    RecallCardOverlayDrawable overlay = mTaskOverlays.get(taskView);
+    if (overlay != null) {
+      overlay.update(mWindowCardRest.depthShade, 0f, 0f, 0f, alpha);
+    }
+    taskView.setAlch3myTransform(
+        getCompensationX(taskView) + mWindowCardX - mRecentsView.getWidth() * 0.5f,
+        getCompensationY(taskView) + mWindowCardY - mRecentsView.getHeight() * 0.5f,
+        mWindowCardScaleX,
+        mWindowCardScaleY,
+        0f,
+        0f,
+        0f,
+        alpha,
+        getWindowCardZ() * dpToPx(6),
+        RecentsLayoutTransform.cameraDistance(
+            taskView.getWidth() * mWindowCardScaleX,
+            taskView.getHeight() * mWindowCardScaleY,
+            mDensityDpi),
+        0.5f,
+        0.5f,
+        getShadow(mWindowCardRest.elevation),
+        0f,
+        true);
+    mRecentsView.setAlch3myWindowCorners(alpha);
+    return true;
+  }
+
+  private float getShadow(float elevation) {
+    return dpToPx(26) * elevation * mResolvedSpec.shadowDepth * mResolvedSpec.cardElevation / 8f;
+  }
+
+  private boolean getPreviewBounds(TaskView taskView, RectF out) {
+    int viewWidth = mRecentsView.getWidth();
+    int viewHeight = mRecentsView.getHeight();
+    if (mResolvedSpec == null
+        || viewWidth <= 0
+        || viewHeight <= 0
+        || taskView.getWidth() <= 0
+        || taskView.getHeight() <= 0
+        || mRecentsView.showAsGrid()) {
+      return false;
+    }
+    float middleX = viewWidth * 0.5f;
+    float middleY = viewHeight * 0.5f;
+    if (mIsGridLayout) {
+      mCardWidth = mGrid.getCardWidth();
+      mCardHeight = mGrid.getCardHeight();
+      int order = getOrder(taskView);
+      if (mCardWidth <= 0f || order < 0) return false;
+      middleX = mGrid.centerX(order);
+      middleY = mGrid.centerY(order);
+    } else {
+      measureCard(viewWidth, viewHeight);
+    }
+    mWindowCardHomeX = middleX;
+    mWindowCardHomeY = middleY;
+    float left = middleX - mCardWidth * 0.5f;
+    float top = middleY - mCardHeight * 0.5f;
+    out.set(left, top, left + mCardWidth, top + mCardHeight);
+    if (taskView.containsMultipleTasks()) return true;
+    float frame = chromeToPx(TaskView.ALCH3MY_FRAME_DP);
+    float header = chromeToPx(TaskView.ALCH3MY_HEADER_DP);
+    float scaleX = mCardWidth / taskView.getWidth();
+    float scaleY = mCardHeight / taskView.getHeight();
+    out.inset(frame * scaleX, frame * scaleY);
+    out.top += header * scaleY;
+    return true;
+  }
+
+  private float getCompensationX(TaskView taskView) {
+    return mRecentsView.getWidth() * 0.5f
+        - (taskView.getLeft() - mRecentsView.getScrollX() + taskView.getWidth() * 0.5f);
+  }
+
+  private float getCompensationY(TaskView taskView) {
+    return mRecentsView.getHeight() * 0.5f
+        - (taskView.getTop() - mRecentsView.getScrollY() + taskView.getHeight() * 0.5f);
+  }
+
+  private void updateAppColor(TaskView taskView) {
+    if (mResolvedSpec.showAppPreviews && !mResolvedSpec.appAccentGlow) return;
+    RecallCardOverlayDrawable overlay = mTaskOverlays.get(taskView);
+    Task task = taskView.getFirstTask();
+    if (overlay != null && task != null) {
+      overlay.setFallback(
+          mResolvedSpec.showAppPreviews ? null : task.icon,
+          task.colorBackground == 0 ? mResolvedSpec.accentColor : task.colorBackground);
+    }
+  }
+
+  private void updateGrid(int viewWidth, int viewHeight) {
+    resetVelocityTilt();
+    int cards = 0;
+    float cardRatio = 0f;
+    for (TaskView taskView : mRecentsView.getTaskViews()) {
+      if (cards++ == 0 && taskView.getWidth() > 0) {
+        cardRatio = taskView.getHeight() / (float) taskView.getWidth();
+      }
+    }
+    if (cardRatio <= 0f) cardRatio = viewHeight / (float) viewWidth;
+    WindowInsets windowInsets = mRecentsView.getRootWindowInsets();
+    Insets insets =
+        windowInsets == null
+            ? Insets.NONE
+            : windowInsets.getInsets(
+                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+    float top = insets.top + dpToPx(GRID_TOP_DP);
+    if (mInfoView != null
+        && mInfoView.getVisibility() == View.VISIBLE
+        && Alch3myRecentsPrefs.PLACEMENT_TOP.equals(mResolvedSpec.infoPlacement)) {
+      top += mInfoView.getHeight() + dpToPx(10);
+    }
+    mGrid.measure(
+        viewWidth, viewHeight, top, insets.bottom + dpToPx(GRID_BOTTOM_DP), cardRatio, cards);
+    if (mGridReveal >= 0 && cards > 0) {
+      mGrid.reveal(mGridReveal, viewHeight);
+      mGridReveal = -1;
+    }
+    if (mGrid.tick()) requestUpdate();
+
+    boolean primaryHorizontal =
+        Math.abs(mRecentsView.getPagedOrientationHandler().getDegreesRotated()) % 180f == 0f;
+    float cardWidth = mGrid.getCardWidth();
+    float cardHeight = mGrid.getCardHeight();
+    int order = 0;
+    int first = -1;
+    int last = -1;
+    for (TaskView taskView : mRecentsView.getTaskViews()) {
+      int index = order++;
+      taskView.setAlch3myReflectionEnabled(false);
+      float slot = index;
+      float reflow = primaryHorizontal ? taskView.getAlch3myReflow() : 0f;
+      if (reflow != 0f) {
+        float unit = getPageUnit(mRecentsView.indexOfChild(taskView), viewWidth);
+        slot += (mRecentsView.isRtl() ? -reflow : reflow) / unit;
+      }
+      float y = mGrid.centerY(slot);
+      if (!mGrid.isShown(y, viewHeight)
+          && taskView != mOpeningTaskView
+          && taskView != mWindowCard) {
+        taskView.hideAlch3myCard();
+        continue;
+      }
+      if (first < 0) first = index;
+      last = index;
+      updateAppColor(taskView);
+      float x = mGrid.centerX(slot);
+      mLayoutTransform.setPlain();
+      mLayoutTransform.tx = x - viewWidth * 0.5f;
+      mLayoutTransform.ty = y - viewHeight * 0.5f;
+      applyTransform(
+          taskView,
+          cardWidth,
+          cardHeight,
+          0f,
+          Math.min(MAX_ENTER_TURNS, index - first),
+          getCompensationX(taskView),
+          getCompensationY(taskView),
+          primaryHorizontal ? (x < viewWidth * 0.5f ? -1f : 1f) : 0f,
+          primaryHorizontal);
+    }
+    if (first != mGridFirst || last != mGridLast) {
+      mGridFirst = first;
+      mGridLast = last;
+      mRecentsView.loadVisibleTaskData();
+    }
+  }
+
+  public boolean isGrid() {
+    return mActive && mIsGridLayout && !mRecentsView.showAsGrid();
+  }
+
+  public boolean isSwipeVertical() {
+    return mActive
+        && (mIsVerticalLayout || mIsGridLayout)
+        && !mRecentsView.showAsGrid()
+        && Math.abs(mRecentsView.getPagedOrientationHandler().getDegreesRotated()) % 180f == 0f;
+  }
+
+  public boolean onGridTouch(MotionEvent event) {
+    return mGrid.onTouch(event);
+  }
+
+  public boolean isGridDragging() {
+    return isGrid() && mGrid.isDragging();
+  }
+
+  public boolean isGridCardNear(TaskView taskView, int rows) {
+    if (mGridFirst < 0) return getOrder(taskView) < 3 * mGrid.getColumns();
+    int order = getOrder(taskView);
+    int extra = rows * mGrid.getColumns();
+    return order >= mGridFirst - extra && order <= mGridLast + extra;
+  }
+
+  public void setInfoView(View infoView) {
+    mInfoView = infoView;
+  }
+
+  private void sampleScroll(int primaryScroll, int viewWidth, boolean rtl, boolean mirrored) {
+    long nowNs = System.nanoTime();
+    float dtSec = mHasScrollSample ? (nowNs - mLastScrollTimeNs) * 1e-9f : 0f;
+    int scrollDelta = mHasScrollSample ? primaryScroll - mLastPrimaryScroll : 0;
+    if (mHasScrollSample && scrollDelta == 0) {
+      if (dtSec > SCROLL_VELOCITY_MAX_AGE_SEC) mScrollVelocity = 0f;
+      return;
+    }
+    if (mHasScrollSample && dtSec <= 0.001f) return;
+    mLastPrimaryScroll = primaryScroll;
+    mLastScrollTimeNs = nowNs;
+    if (!mHasScrollSample) {
+      mHasScrollSample = true;
+      return;
+    }
+    if (dtSec >= 0.25f) {
+      mScrollVelocity = 0f;
+      return;
+    }
+    mScrollVelocity = scrollDelta / dtSec;
+    if (!mActive || !mResolvedSpec.velocityTilt || mExiting || mOpeningTaskView != null) {
+      return;
+    }
+    float screensPerSec = mScrollVelocity / Math.max(1f, viewWidth);
+    float targetTilt = clamp(screensPerSec * 2.6f, -MAX_VELOCITY_TILT_DEG, MAX_VELOCITY_TILT_DEG);
+    if (rtl) targetTilt = -targetTilt;
+    if (mirrored) targetTilt = -targetTilt;
+    mVelocityTilt = lerp(mVelocityTilt, targetTilt, 0.35f);
+    if (!mTiltDecayScheduled) {
+      mTiltDecayScheduled = true;
+      mRecentsView.postOnAnimation(mTiltDecayRunnable);
+    }
+  }
+
+  private float updateSettleSpring(int primaryScroll) {
+    if (!mActive || mExiting || mOpeningTaskView != null || mResolvedSpec.bounce <= 0f) {
+      if (mSettling || mReleasing) cancelSettleSpring();
+      return primaryScroll;
+    }
+    OverScroller scroller = mRecentsView.getScroller();
+    boolean scrolling = !scroller.isFinished();
+    boolean touching = mRecentsView.isHandlingTouch();
+    if (mSettling) {
+      boolean interrupted =
+          touching
+              || (scrolling && Math.abs(scroller.getFinalX() - mSettleTarget) > 1f)
+              || (!scrolling && Math.abs(primaryScroll - mSettleTarget) > 1f);
+      if (!interrupted) {
+        if (mSettleSpring == null && !scrolling) mSettling = false;
+        return mSettleScroll;
+      }
+      float bias = mSettleScroll - primaryScroll;
+      cancelSettleSpring();
+      mReleasing = true;
+      mReleaseBias = bias;
+      startSpring(bias, 0f, 0f, SpringForce.DAMPING_RATIO_NO_BOUNCY, 1500f);
+      return primaryScroll + mReleaseBias;
+    }
+    float base = primaryScroll + (mReleasing ? mReleaseBias : 0f);
+    if (touching || !scrolling) return base;
+    float target = scroller.getFinalX();
+    float remaining = Math.abs(target - primaryScroll);
+    float unit = getPageUnit(mRecentsView.getNextPage(), mRecentsView.getWidth());
+    if (remaining < 1f || remaining > SETTLE_SPRING_RANGE * unit) return base;
+    cancelSettleSpring();
+    mSettling = true;
+    mSettleTarget = target;
+    mSettleScroll = base;
+    float maxVelocity = unit * 12f;
+    startSpring(
+        base,
+        target,
+        clamp(mScrollVelocity, -maxVelocity, maxVelocity),
+        1f - 0.58f * clamp(mResolvedSpec.bounce, 0f, 1f),
+        360f * clamp(mResolvedSpec.animSpeed, 0.4f, 2.5f));
+    return base;
+  }
+
+  private void startSpring(
+      float from, float to, float velocity, float dampingRatio, float stiffness) {
+    SpringAnimation spring =
+        new SpringAnimation(new FloatValueHolder(from))
+            .setSpring(
+                new SpringForce(to).setDampingRatio(dampingRatio).setStiffness(stiffness));
+    spring.setStartVelocity(velocity);
+    spring.setMinimumVisibleChange(0.5f);
+    spring.addUpdateListener(
+        (animation, value, currentVelocity) -> {
+          if (mReleasing) {
+            mReleaseBias = value;
+          } else {
+            mSettleScroll = value;
+          }
+          requestUpdate();
+        });
+    spring.addEndListener(
+        (animation, canceled, value, currentVelocity) -> {
+          if (canceled || mSettleSpring != animation) return;
+          mSettleSpring = null;
+          mReleasing = false;
+          mReleaseBias = 0f;
+          mSettleScroll = mSettleTarget;
+          requestUpdate();
+        });
+    mSettleSpring = spring;
+    spring.start();
+  }
+
+  private void cancelSettleSpring() {
+    SpringAnimation spring = mSettleSpring;
+    mSettleSpring = null;
+    mSettling = false;
+    mReleasing = false;
+    mReleaseBias = 0f;
+    if (spring != null) spring.cancel();
+  }
+
   public void drawReflections(Canvas canvas) {
-    if (mActive && mResolvedSpec != null && reflectionEnabled()) {
-      mReflectionRenderer.draw(canvas, mRecentsView, mResolvedSpec.cornerRadius);
+    if ((mActive || mPrepared)
+        && mEnterProgress > 0.01f
+        && mResolvedSpec != null
+        && reflectionEnabled()) {
+      mReflectionRenderer.draw(
+          canvas, mRecentsView, getThumbnailRadius(), mReflectionCard, mReflectionStrength);
     }
   }
 
@@ -353,14 +1106,62 @@ public final class Alch3myRecentsLayoutEngine
   }
 
   private void applyVisualStyle() {
-    mResolvedSpec = RecentsThemePresets.resolve(mContext);
-    boolean showAsGrid = Alch3myRecentsPrefs.LAYOUT_GRID.equals(mResolvedSpec.layout);
-    mRecentsView.setOverviewGridEnabled(showAsGrid);
-    RecentsView.RECENTS_GRID_PROGRESS.setValue(mRecentsView, showAsGrid ? 1f : 0f);
+    mResolvedSpec = RecentsThemePresets.resolveForRecents(mContext);
+    mStyleDirty = false;
+    boolean wasGrid = mIsGridLayout;
+    mIsVerticalLayout = isVerticalLayout(mResolvedSpec.layout);
+    mIsGridLayout = Alch3myRecentsPrefs.LAYOUT_GRID.equals(mResolvedSpec.layout);
+    mCardWidthFraction = getWidthFraction(mResolvedSpec.layout);
+    if (mActive || !mRecentsView.isGestureActive()) {
+      useCarousel();
+    }
+    if (mIsGridLayout != wasGrid) onGridChanged();
     mTaskOverlays.clear();
     for (TaskView taskView : mRecentsView.getTaskViews()) {
       styleTaskView(taskView);
     }
+  }
+
+  private void useCarousel() {
+    mRecentsView.setOverviewGridEnabled(false);
+    RecentsView.RECENTS_GRID_PROGRESS.setValue(mRecentsView, 0f);
+  }
+
+  private void onGridChanged() {
+    TaskView page = null;
+    if (mIsGridLayout) {
+      TaskView current = mRecentsView.getCurrentPageTaskView();
+      mGridReveal = current == null || !mActive ? 0 : getOrder(current);
+    } else if (mActive && mGridFirst > 0) {
+      page = getTaskViewAt(mGridFirst);
+    }
+    mGridFirst = mGridLast = -1;
+    if (page == null) page = getTaskViewAt(0);
+    if (page == null || !mActive) return;
+    TaskView target = page;
+    mRecentsView.post(
+        () -> {
+          int index = mRecentsView.indexOfChild(target);
+          if (mActive && index >= 0 && index != mRecentsView.getNextPage()) {
+            mRecentsView.setCurrentPage(index);
+          }
+        });
+  }
+
+  private int getOrder(TaskView taskView) {
+    int order = 0;
+    for (TaskView other : mRecentsView.getTaskViews()) {
+      if (other == taskView) return order;
+      order++;
+    }
+    return -1;
+  }
+
+  private TaskView getTaskViewAt(int order) {
+    for (TaskView taskView : mRecentsView.getTaskViews()) {
+      if (order-- == 0) return taskView;
+    }
+    return null;
   }
 
   private void applyMissingTaskStyles() {
@@ -378,14 +1179,18 @@ public final class Alch3myRecentsLayoutEngine
     taskView.invalidateOutline();
 
     Task task = taskView.getFirstTask();
+    float borderPx =
+        mResolvedSpec.borderWidth > 0
+            ? dpToPx(mResolvedSpec.borderWidth)
+            : (mResolvedSpec.borderGlow || mResolvedSpec.appAccentGlow)
+                ? Math.max(1f, 1.5f * mDensity)
+                : 0f;
     RecallCardOverlayDrawable overlay =
         new RecallCardOverlayDrawable(
             mResolvedSpec,
-            mResolvedSpec.borderWidth > 0
-                ? dpToPx(mResolvedSpec.borderWidth)
-                : mResolvedSpec.borderGlow ? dpToPx(1) : 0,
+            borderPx,
             dpToPx(mResolvedSpec.cornerRadius),
-            mContext.getResources().getDisplayMetrics().density,
+            mDensity,
             !mResolvedSpec.showAppPreviews,
             task == null ? null : task.icon,
             task == null || task.colorBackground == 0
@@ -394,45 +1199,31 @@ public final class Alch3myRecentsLayoutEngine
     mTaskOverlays.put(taskView, overlay);
     taskView.setForeground(overlay);
 
-    int innerRadius = dpToPx(Math.max(4, mResolvedSpec.cornerRadius - 7));
+    StockChrome stock = mStockChrome.computeIfAbsent(taskView, v -> new StockChrome());
+    int innerRadius = dpToPx(getThumbnailRadius());
     for (TaskContentView contentView : taskView.getTaskContentViews()) {
       contentView.setCornerRadius(innerRadius);
     }
     taskView.setAlch3myCornerRadius((float) innerRadius);
     for (View snapshotView : taskView.getSnapshotViews()) {
-      snapshotView.setVisibility(mResolvedSpec.showAppPreviews ? View.VISIBLE : View.GONE);
+      stock.setVisible(snapshotView, mResolvedSpec.showAppPreviews);
     }
 
-    View icon = taskView.findViewById(R.id.icon);
-    if (icon != null) {
-      icon.setVisibility(View.GONE);
-    }
-    View iconTitle = taskView.findViewById(R.id.icon_title);
-    if (iconTitle != null) {
-      iconTitle.setVisibility(View.GONE);
-    }
-    View headerIcon = taskView.findViewById(R.id.header_app_icon);
-    if (headerIcon != null) {
-      headerIcon.setVisibility(mResolvedSpec.taskIcon ? View.VISIBLE : View.GONE);
-    }
+    taskView.setAlch3myHeader(
+        mResolvedSpec.taskIcon, mResolvedSpec.taskTitle, getCardLabelColor());
+    stock.setVisible(taskView.findViewById(R.id.header_close_button), false);
+    stock.setVisible(taskView.findViewById(R.id.header_app_icon), mResolvedSpec.taskIcon);
     View headerTitle = taskView.findViewById(R.id.header_app_title);
-    if (headerTitle != null) {
-      headerTitle.setVisibility(mResolvedSpec.taskTitle ? View.VISIBLE : View.GONE);
-      if (headerTitle instanceof android.widget.TextView) {
-        ((android.widget.TextView) headerTitle).setTextColor(getCardLabelColor());
-      }
+    stock.setVisible(headerTitle, mResolvedSpec.taskTitle);
+    if (headerTitle instanceof TextView) {
+      stock.setTextColor((TextView) headerTitle, getCardLabelColor());
     }
-    View closeButton = taskView.findViewById(R.id.header_close_button);
-    if (closeButton != null) {
-      closeButton.setVisibility(View.GONE);
-    }
-    View header = taskView.findViewById(R.id.task_header_view);
-    if (header != null) {
-      if (!mHeaderBackgrounds.containsKey(header)) {
-        mHeaderBackgrounds.put(header, header.getBackground());
-      }
-      header.setBackground(null);
-    }
+    stock.clearBackground(taskView.findViewById(R.id.task_header_view));
+  }
+
+  private int getThumbnailRadius() {
+    int radius = mResolvedSpec.taskCornerRadius;
+    return radius == 0 ? 0 : Math.max(4, radius - 7);
   }
 
   private int getCardLabelColor() {
@@ -444,10 +1235,16 @@ public final class Alch3myRecentsLayoutEngine
 
   private void applyBackdrop() {
     if (mResolvedSpec == null) {
-      mResolvedSpec = RecentsThemePresets.resolve(mContext);
+      mResolvedSpec = RecentsThemePresets.resolveForRecents(mContext);
     }
-    mBackdropDrawable = new BackdropDrawable(mResolvedSpec);
+    mBackdropDrawable =
+        new BackdropDrawable(
+            mResolvedSpec,
+            mDensity,
+            mContext.getString(R.string.alch3my_recents_pull_clear_hint),
+            mContext.getString(R.string.alch3my_recents_pull_clear_release));
     mBackdropDrawable.setBounds(0, 0, mRecentsView.getWidth(), mRecentsView.getHeight());
+    mBackdropDrawable.setPullClearProgress(mPullClearProgress);
     mRecentsView.setBackground(mBackdropDrawable);
   }
 
@@ -458,88 +1255,48 @@ public final class Alch3myRecentsLayoutEngine
         dpToPx(spec.cornerRadius));
   }
 
-  private void applyLayoutTransform(
+  private void applyTransform(
       TaskView taskView,
-      String layout,
-      float o,
       float w,
       float h,
-      float depth,
-      float baseScaleX,
-      float baseScaleY,
+      float sheenPhase,
       int distance,
-      float compensationPrimary,
-      float compensationSecondary,
-      boolean primaryHorizontal) {
-    RecentsLayoutTransform.calculate(mLayoutTransform, layout, o, w, h, depth);
-    float tx = mLayoutTransform.tx;
-    float ty = mLayoutTransform.ty;
-    float scale = mLayoutTransform.scale;
+      float compensationX,
+      float compensationY,
+      float sideways,
+      boolean reflows) {
+    float viewWidth = Math.max(taskView.getWidth(), 1f);
+    float viewHeight = Math.max(taskView.getHeight(), 1f);
+    float fit = w / viewWidth;
+    if (taskView == mWindowCard && mWindowHold >= 1f && placeAroundWindow()) {
+      taskView.setAlch3myHeaderScale(fit);
+      return;
+    }
+    float originX = mLayoutTransform.originX;
+    float originY = mLayoutTransform.originY;
+    float tx =
+        mLayoutTransform.tx + RecentsLayoutTransform.pivotShift(originX, viewWidth, w);
+    float ty =
+        mLayoutTransform.ty + RecentsLayoutTransform.pivotShift(originY, viewHeight, h);
+    float scaleX = mLayoutTransform.scale * fit;
+    float scaleY = mLayoutTransform.scale * h / viewHeight;
     float rx = mLayoutTransform.rx;
     float ry = mLayoutTransform.ry;
     float rz = mLayoutTransform.rz;
     float alpha = mLayoutTransform.alpha;
-    float originX = mLayoutTransform.originX;
-    float originY = mLayoutTransform.originY;
     float z = mLayoutTransform.z;
     float depthShade = mLayoutTransform.depthShade;
     float elevation = mLayoutTransform.elevation;
 
-    float scaleX = scale * baseScaleX;
-    float scaleY = scale * baseScaleY;
-    applyEnterAnimation(
-        taskView,
-        rx,
-        ry,
-        rz,
-        scaleX,
-        scaleY,
-        alpha,
-        tx,
-        ty,
-        z,
-        originX,
-        originY,
-        depthShade,
-        elevation,
-        h,
-        w,
-        o,
-        distance,
-        compensationPrimary,
-        compensationSecondary,
-        primaryHorizontal);
-  }
-
-  private void applyEnterAnimation(
-      TaskView taskView,
-      float rx,
-      float ry,
-      float rz,
-      float scaleX,
-      float scaleY,
-      float alpha,
-      float tx,
-      float ty,
-      float z,
-      float originX,
-      float originY,
-      float depthShade,
-      float elevation,
-      float h,
-      float w,
-      float sheenPhase,
-      int distance,
-      float compensationPrimary,
-      float compensationSecondary,
-      boolean primaryHorizontal) {
-    float progress = mEnterProgress;
+    float progress =
+        taskView == mEnterAnchor || taskView == mWindowCard ? 1f : mEnterProgress;
     if (progress < 1f && mResolvedSpec.stagger) {
       progress = clamp(progress * (1f + 0.09f * 5f) - 0.09f * clamp(distance, 0, 5), 0f, 1f);
     }
     float q = 1f - progress;
     String enterAnim = mResolvedSpec.enterAnim;
-    if (Alch3myRecentsPrefs.ENTER_ANIM_FADE.equals(enterAnim)) {
+    if (q == 0f) {
+    } else if (Alch3myRecentsPrefs.ENTER_ANIM_FADE.equals(enterAnim)) {
       alpha *= progress;
     } else if (Alch3myRecentsPrefs.ENTER_ANIM_ZOOM.equals(enterAnim)) {
       float zoom = 0.55f + 0.45f * progress;
@@ -564,18 +1321,64 @@ public final class Alch3myRecentsLayoutEngine
       alpha *= progress;
     }
 
-    float finalX = (primaryHorizontal ? compensationPrimary : compensationSecondary) + tx;
-    float finalY = (primaryHorizontal ? compensationSecondary : compensationPrimary) + ty;
+    float finalX = compensationX + tx;
+    float finalY = compensationY + ty;
     float cardAlpha = clamp(alpha, 0f, 1f);
+
+    if (taskView == mWindowCard) {
+      float middleX = finalX + (originX - 0.5f) * viewWidth * (1f - scaleX);
+      float middleY = finalY + (originY - 0.5f) * viewHeight * (1f - scaleY);
+      float windowX = compensationX + mWindowCardX - mRecentsView.getWidth() * 0.5f;
+      float windowY = compensationY + mWindowCardY - mRecentsView.getHeight() * 0.5f;
+      if (Math.abs(sheenPhase) < 0.01f
+          && Math.abs(middleX - windowX) < 1f
+          && Math.abs(middleY - windowY) < 1f
+          && Math.abs(scaleX - mWindowCardScaleX) * viewWidth < 2f
+          && Math.abs(scaleY - mWindowCardScaleY) * viewHeight < 2f) {
+        endWindowHold();
+        if (!mFocusAdjusted) requestUpdate();
+      } else if (Math.hypot(middleX - windowX, middleY - windowY)
+          > mRecentsView.getWidth() * 0.5f) {
+        cardAlpha *= Math.abs(2f * mWindowHold - 1f);
+        if (mWindowHold > 0.5f) {
+          scaleX = mWindowCardScaleX;
+          scaleY = mWindowCardScaleY;
+          finalX = windowX - (originX - 0.5f) * viewWidth * (1f - scaleX);
+          finalY = windowY - (originY - 0.5f) * viewHeight * (1f - scaleY);
+          rx = ry = rz = 0f;
+          depthShade = mWindowCardRest.depthShade;
+          elevation = mWindowCardRest.elevation;
+          z = getWindowCardZ();
+        }
+      } else {
+        middleX = lerp(middleX, windowX, mWindowHold);
+        middleY = lerp(middleY, windowY, mWindowHold);
+        scaleX = lerp(scaleX, mWindowCardScaleX, mWindowHold);
+        scaleY = lerp(scaleY, mWindowCardScaleY, mWindowHold);
+        finalX = middleX - (originX - 0.5f) * viewWidth * (1f - scaleX);
+        finalY = middleY - (originY - 0.5f) * viewHeight * (1f - scaleY);
+        rx = lerp(rx, 0f, mWindowHold);
+        ry = lerp(ry, 0f, mWindowHold);
+        rz = lerp(rz, 0f, mWindowHold);
+        cardAlpha = lerp(cardAlpha, 1f, mWindowHold);
+        depthShade = lerp(depthShade, mWindowCardRest.depthShade, mWindowHold);
+        elevation = lerp(elevation, mWindowCardRest.elevation, mWindowHold);
+        z = lerp(z, getWindowCardZ(), mWindowHold);
+      }
+    }
 
     if (mOpeningTaskView != null) {
       if (taskView == mOpeningTaskView) {
-        float inset = dpToPx(7);
-        float full = mRecentsView.getWidth() / Math.max(1f, w - inset * 2f);
-        finalX = lerp(finalX, 0f, mTaskLaunchProgress);
-        finalY = lerp(finalY, -dpToPx(40) * full * 0.5f, mTaskLaunchProgress);
-        scaleX = lerp(scaleX, scaleX * full, mTaskLaunchProgress);
-        scaleY = lerp(scaleY, scaleY * full, mTaskLaunchProgress);
+        float full = mRecentsView.getWidth() / Math.max(1f, w - dpToPx(7) * fit * 2f);
+        float middleX = finalX + (originX - 0.5f) * viewWidth * (1f - scaleX);
+        float middleY = finalY + (originY - 0.5f) * viewHeight * (1f - scaleY);
+        middleX = lerp(middleX, compensationX, mTaskLaunchProgress);
+        middleY =
+            lerp(middleY, compensationY - dpToPx(33) * fit * full * 0.5f, mTaskLaunchProgress);
+        scaleX = lerp(scaleX, fit * full, mTaskLaunchProgress);
+        scaleY = lerp(scaleY, h / viewHeight * full, mTaskLaunchProgress);
+        finalX = middleX - (originX - 0.5f) * viewWidth * (1f - scaleX);
+        finalY = middleY - (originY - 0.5f) * viewHeight * (1f - scaleY);
         rx = lerp(rx, 0f, mTaskLaunchProgress);
         ry = lerp(ry, 0f, mTaskLaunchProgress);
         rz = lerp(rz, 0f, mTaskLaunchProgress);
@@ -588,11 +1391,17 @@ public final class Alch3myRecentsLayoutEngine
       }
     }
 
+    if (mClearedProgress > 0f && !taskView.isLocked()) {
+      finalY += h * 0.45f * mClearedProgress;
+      scaleX *= 1f - 0.12f * mClearedProgress;
+      scaleY *= 1f - 0.12f * mClearedProgress;
+      cardAlpha *= 1f - mClearedProgress;
+    }
+
     RecallCardOverlayDrawable overlay = mTaskOverlays.get(taskView);
     if (overlay != null) {
       overlay.update(depthShade, rx, ry, sheenPhase, cardAlpha);
     }
-    // View camera distance is in depth pixels, unlike Compose's layer camera distance.
     taskView.setAlch3myTransform(
         finalX,
         finalY,
@@ -603,10 +1412,13 @@ public final class Alch3myRecentsLayoutEngine
         rz,
         cardAlpha,
         z * dpToPx(6),
-        Math.max(dpToPx(1280), 2f * Math.max(taskView.getWidth(), taskView.getHeight())),
+        RecentsLayoutTransform.cameraDistance(w, h, mDensityDpi),
         originX,
         originY,
-        dpToPx(26) * elevation * mResolvedSpec.shadowDepth);
+        getShadow(elevation),
+        sideways,
+        reflows);
+    taskView.setAlch3myHeaderScale(fit);
   }
 
   private void resetTaskTransforms() {
@@ -616,39 +1428,39 @@ public final class Alch3myRecentsLayoutEngine
   }
 
   private void resetTaskViews() {
-    resetTaskTransforms();
     for (TaskView taskView : mRecentsView.getTaskViews()) {
-      taskView.setAlch3myReflectionEnabled(false);
-      taskView.setAlch3myCornerRadius(null);
-      taskView.setForeground(null);
-      taskView.setClipToOutline(false);
-      taskView.setOutlineProvider(null);
-      taskView.setBackground(null);
-      View icon = taskView.findViewById(R.id.icon);
-      if (icon != null) icon.setVisibility(View.VISIBLE);
-      View headerIcon = taskView.findViewById(R.id.header_app_icon);
-      if (headerIcon != null) headerIcon.setVisibility(View.VISIBLE);
-      View headerTitle = taskView.findViewById(R.id.header_app_title);
-      if (headerTitle != null) headerTitle.setVisibility(View.VISIBLE);
-      View closeButton = taskView.findViewById(R.id.header_close_button);
-      if (closeButton != null) closeButton.setVisibility(View.VISIBLE);
-      View header = taskView.findViewById(R.id.task_header_view);
-      if (header != null && mHeaderBackgrounds.containsKey(header)) {
-        header.setBackground(mHeaderBackgrounds.remove(header));
-      }
-      View iconTitle = taskView.findViewById(R.id.icon_title);
-      if (iconTitle != null) iconTitle.setVisibility(View.VISIBLE);
-      for (View snapshotView : taskView.getSnapshotViews()) {
-        snapshotView.setVisibility(View.VISIBLE);
-      }
+      restoreStockCard(taskView);
     }
+    mTaskOverlays.clear();
+    mStockChrome.clear();
   }
 
-  private void startEnterAnimation() {
+  private void restoreStockCard(TaskView taskView) {
+    taskView.resetAlch3myTransform();
+    taskView.setAlch3myReflectionEnabled(false);
+    if (mTaskOverlays.remove(taskView) == null) return;
+    taskView.setAlch3myCornerRadius(null);
+    taskView.resetAlch3myHeader();
+    taskView.setForeground(null);
+    taskView.setClipToOutline(false);
+    taskView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+    taskView.setBackground(null);
+    StockChrome stock = mStockChrome.remove(taskView);
+    if (stock != null) stock.restore();
+  }
+
+  public void releaseTaskView(TaskView taskView) {
+    if (taskView == mOpeningTaskView) cancelTaskLaunch(false);
+    if (taskView == mEnterAnchor) mEnterAnchor = null;
+    if (taskView == mWindowCard || taskView == mReflectionCard) forgetWindow();
+    restoreStockCard(taskView);
+  }
+
+  private void startEnterAnimation(TaskView anchor) {
     cancelEnterAnimation();
     mExiting = false;
     if (mResolvedSpec == null) {
-      mResolvedSpec = RecentsThemePresets.resolve(mContext);
+      mResolvedSpec = RecentsThemePresets.resolveForRecents(mContext);
     }
     if (!mResolvedSpec.taskAnimations
         || Alch3myRecentsPrefs.ENTER_ANIM_NONE.equals(mResolvedSpec.enterAnim)) {
@@ -656,6 +1468,7 @@ public final class Alch3myRecentsLayoutEngine
       return;
     }
     mEnterProgress = 0f;
+    mEnterAnchor = anchor;
     long duration = (long) (520f / Math.max(mResolvedSpec.animSpeed, 0.4f));
     mEnterAnimator = ValueAnimator.ofFloat(0f, 1f);
     mEnterAnimator.setDuration(duration);
@@ -663,12 +1476,16 @@ public final class Alch3myRecentsLayoutEngine
     mEnterAnimator.addUpdateListener(
         animation -> {
           mEnterProgress = (float) animation.getAnimatedValue();
-          update();
+          requestUpdate();
         });
     mEnterAnimator.start();
   }
 
   private void startExitAnimation() {
+    float from = mEnterProgress;
+    mExitFrom = Math.max(from, 0.01f);
+    stop(mWindowFrameAnimator);
+    mWindowFrameAnimator = null;
     cancelEnterAnimation();
     mExiting = true;
     if (!mResolvedSpec.taskAnimations
@@ -679,13 +1496,13 @@ public final class Alch3myRecentsLayoutEngine
     }
     long duration =
         Math.max(45, Math.min(130, (long) (95f / Math.max(mResolvedSpec.animSpeed, 0.4f))));
-    mEnterAnimator = ValueAnimator.ofFloat(1f, 0f);
+    mEnterAnimator = ValueAnimator.ofFloat(from, 0f);
     mEnterAnimator.setDuration(duration);
     mEnterAnimator.setInterpolator(Interpolators.FAST_OUT_LINEAR_IN);
     mEnterAnimator.addUpdateListener(
         animation -> {
           mEnterProgress = (float) animation.getAnimatedValue();
-          update();
+          requestUpdate();
         });
     mEnterAnimator.start();
   }
@@ -696,6 +1513,7 @@ public final class Alch3myRecentsLayoutEngine
       mEnterAnimator.removeAllUpdateListeners();
       mEnterAnimator = null;
     }
+    mEnterAnchor = null;
     mEnterProgress = 1f;
   }
 
@@ -756,36 +1574,51 @@ public final class Alch3myRecentsLayoutEngine
   }
 
   private float getWidthFraction(String layout) {
-    if (Alch3myRecentsPrefs.LAYOUT_SWIPE.equals(layout)) return 0.68f;
-    if (Alch3myRecentsPrefs.LAYOUT_COVERFLOW.equals(layout)) return 0.60f;
-    if (Alch3myRecentsPrefs.LAYOUT_CUBE.equals(layout)) return 0.74f;
-    if (Alch3myRecentsPrefs.LAYOUT_STACK.equals(layout)) return 0.80f;
-    if (Alch3myRecentsPrefs.LAYOUT_DECK.equals(layout)) return 0.70f;
-    if (Alch3myRecentsPrefs.LAYOUT_WHEEL.equals(layout)) return 0.58f;
-    if (Alch3myRecentsPrefs.LAYOUT_FAN.equals(layout)
-        || Alch3myRecentsPrefs.LAYOUT_HELIX.equals(layout)
-        || Alch3myRecentsPrefs.LAYOUT_ORBIT.equals(layout)) {
-      return 0.56f;
+    if (layout == null) return 0.60f;
+    switch (layout) {
+      case Alch3myRecentsPrefs.LAYOUT_SWIPE:
+      case Alch3myRecentsPrefs.LAYOUT_BOOK:
+      case Alch3myRecentsPrefs.LAYOUT_ZERO_G:
+        return 0.68f;
+      case Alch3myRecentsPrefs.LAYOUT_COVERFLOW:
+        return 0.60f;
+      case Alch3myRecentsPrefs.LAYOUT_CUBE:
+      case Alch3myRecentsPrefs.LAYOUT_ROLODEX:
+      case Alch3myRecentsPrefs.LAYOUT_HYPERWARP:
+        return 0.74f;
+      case Alch3myRecentsPrefs.LAYOUT_STACK:
+        return 0.80f;
+      case Alch3myRecentsPrefs.LAYOUT_DECK:
+        return 0.70f;
+      case Alch3myRecentsPrefs.LAYOUT_WHEEL:
+      case Alch3myRecentsPrefs.LAYOUT_HOLO_DECK:
+        return 0.58f;
+      case Alch3myRecentsPrefs.LAYOUT_FAN:
+      case Alch3myRecentsPrefs.LAYOUT_HELIX:
+      case Alch3myRecentsPrefs.LAYOUT_ORBIT:
+      case Alch3myRecentsPrefs.LAYOUT_CYBER_WAVE:
+        return 0.56f;
+      case Alch3myRecentsPrefs.LAYOUT_TIME_MACHINE:
+        return 0.78f;
+      case Alch3myRecentsPrefs.LAYOUT_CASCADE:
+        return 0.62f;
+      case Alch3myRecentsPrefs.LAYOUT_PRISM:
+        return 0.66f;
+      case Alch3myRecentsPrefs.LAYOUT_VORTEX:
+        return 0.54f;
+      default:
+        return 0.60f;
     }
-    if (Alch3myRecentsPrefs.LAYOUT_TIME_MACHINE.equals(layout)) return 0.78f;
-    if (Alch3myRecentsPrefs.LAYOUT_ROLODEX.equals(layout)) return 0.74f;
-    if (Alch3myRecentsPrefs.LAYOUT_BOOK.equals(layout)) return 0.68f;
-    if (Alch3myRecentsPrefs.LAYOUT_CASCADE.equals(layout)) return 0.62f;
-    if (Alch3myRecentsPrefs.LAYOUT_HOLO_DECK.equals(layout)) return 0.58f;
-    if (Alch3myRecentsPrefs.LAYOUT_PRISM.equals(layout)) return 0.66f;
-    if (Alch3myRecentsPrefs.LAYOUT_VORTEX.equals(layout)) return 0.54f;
-    if (Alch3myRecentsPrefs.LAYOUT_HYPERWARP.equals(layout)) return 0.74f;
-    if (Alch3myRecentsPrefs.LAYOUT_CYBER_WAVE.equals(layout)) return 0.56f;
-    if (Alch3myRecentsPrefs.LAYOUT_ZERO_G.equals(layout)) return 0.68f;
-    if (Alch3myRecentsPrefs.LAYOUT_GRID.equals(layout)) return 0.46f;
-    return 0.60f;
   }
 
   private void adjustInitialFocusIfNeeded() {
-    if (mFocusAdjusted || mRecentsView.showAsGrid()) {
+    if (mFocusAdjusted
+        || mWindowCard != null
+        || mIsGridLayout
+        || mRecentsView.showAsGrid()) {
       return;
     }
-    if (!mResolvedSpec.focusPrevious) {
+    if (!mResolvedSpec.focusPrevious || !mOpenedFromApp) {
       mFocusAdjusted = true;
       return;
     }
@@ -804,12 +1637,23 @@ public final class Alch3myRecentsLayoutEngine
     }
     mFocusAdjusted = true;
     if (mRecentsView.getCurrentPage() == mRecentsView.indexOfChild(first)) {
-      mRecentsView.snapToPageImmediately(mRecentsView.indexOfChild(second));
+      TaskView previous = second;
+      mRecentsView.post(
+          () -> {
+            int page = mRecentsView.indexOfChild(previous);
+            if (mActive && page >= 0 && !mRecentsView.isHandlingTouch()) {
+              mRecentsView.snapToPage(page);
+            }
+          });
     }
   }
 
+  private int chromeToPx(int value) {
+    return (int) (value * mDensity);
+  }
+
   private int dpToPx(int value) {
-    return Math.round(value * mContext.getResources().getDisplayMetrics().density);
+    return Math.round(value * mDensity);
   }
 
   private static float clamp(float value, float min, float max) {
@@ -818,6 +1662,35 @@ public final class Alch3myRecentsLayoutEngine
 
   private static float lerp(float from, float to, float fraction) {
     return from + (to - from) * fraction;
+  }
+
+  private static final class StockChrome {
+    private final Map<View, Integer> mVisibility = new IdentityHashMap<>();
+    private final Map<TextView, ColorStateList> mTextColors = new IdentityHashMap<>();
+    private final Map<View, Drawable> mBackgrounds = new IdentityHashMap<>();
+
+    void setVisible(View view, boolean visible) {
+      if (view == null) return;
+      mVisibility.putIfAbsent(view, view.getVisibility());
+      view.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    void setTextColor(TextView view, int color) {
+      mTextColors.putIfAbsent(view, view.getTextColors());
+      view.setTextColor(color);
+    }
+
+    void clearBackground(View view) {
+      if (view == null || mBackgrounds.containsKey(view)) return;
+      mBackgrounds.put(view, view.getBackground());
+      view.setBackground(null);
+    }
+
+    void restore() {
+      mVisibility.forEach(View::setVisibility);
+      mTextColors.forEach(TextView::setTextColor);
+      mBackgrounds.forEach(View::setBackground);
+    }
   }
 
   private static final class RecallGlassDrawable extends Drawable {
@@ -876,6 +1749,7 @@ public final class Alch3myRecentsLayoutEngine
     private final Paint mDepthPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mDirectionalPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mSheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mFallbackBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mFallbackHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -886,6 +1760,7 @@ public final class Alch3myRecentsLayoutEngine
     private final Rect mFallbackIconBounds = new Rect();
     private final RectF mFallbackContentBounds = new RectF();
     private final RectF mFallbackChipBounds = new RectF();
+    private final float[] mHsvTemp = new float[3];
     private final RecentsThemeSpec mSpec;
     private final float mBorderWidth;
     private final float mCornerRadius;
@@ -917,6 +1792,8 @@ public final class Alch3myRecentsLayoutEngine
       mCornerRadius = cornerRadius;
       mDensity = density;
       mShowFallback = showFallback;
+      mGlowPaint.setStyle(Paint.Style.STROKE);
+      mGlowPaint.setStrokeWidth(Math.max(borderWidth, 0f) + 4f * density);
       mBorderPaint.setStyle(Paint.Style.STROKE);
       mBorderPaint.setStrokeWidth(Math.max(borderWidth, 0f));
       mFallbackChipBorderPaint.setStyle(Paint.Style.STROKE);
@@ -929,12 +1806,24 @@ public final class Alch3myRecentsLayoutEngine
       setFallback(fallbackSource, fallbackColor);
     }
 
+    private int mLastAlpha = -1;
+
     void update(float depthShade, float rotationX, float rotationY, float sheenPhase, float alpha) {
-      mDepthShade = clamp(depthShade, 0f, 1f);
+      float clampedDepth = clamp(depthShade, 0f, 1f);
+      int alphaInt = Math.round(clamp(alpha, 0f, 1f) * 255f);
+      if (mLastAlpha == alphaInt
+          && Math.abs(mDepthShade - clampedDepth) < 0.002f
+          && Math.abs(mRotationX - rotationX) < 0.05f
+          && Math.abs(mRotationY - rotationY) < 0.05f
+          && Math.abs(mSheenPhase - sheenPhase) < 0.002f) {
+        return;
+      }
+      mDepthShade = clampedDepth;
       mRotationX = rotationX;
       mRotationY = rotationY;
       mSheenPhase = sheenPhase;
-      setAlpha(Math.round(clamp(alpha, 0f, 1f) * 255f));
+      mLastAlpha = alphaInt;
+      setAlpha(alphaInt);
     }
 
     void setFallback(Drawable source, int color) {
@@ -953,11 +1842,74 @@ public final class Alch3myRecentsLayoutEngine
       if (mFallbackColor != color) {
         changed = true;
         mFallbackColor = color;
+        updateBorderShaders();
         updateFallbackShaders();
       }
       if (changed) {
         invalidateSelf();
       }
+    }
+
+    private int resolveAppGlowColor() {
+      int base = mFallbackColor == 0 ? mSpec.accentColor : mFallbackColor;
+      Color.colorToHSV(base, mHsvTemp);
+      if (mHsvTemp[1] < 0.14f) {
+        Color.colorToHSV(mSpec.accentColor, mHsvTemp);
+      }
+      mHsvTemp[1] = Math.max(mHsvTemp[1], 0.65f);
+      mHsvTemp[2] = Math.max(mHsvTemp[2], 0.92f);
+      return Color.HSVToColor(mHsvTemp);
+    }
+
+    private void updateBorderShaders() {
+      Rect bounds = getBounds();
+      if (bounds.isEmpty()) return;
+      if (mSpec.appAccentGlow) {
+        int glow = resolveAppGlowColor();
+        int r = Color.red(glow);
+        int g = Color.green(glow);
+        int b = Color.blue(glow);
+        int highlightR = Math.min(255, (r + 255) / 2);
+        int highlightG = Math.min(255, (g + 255) / 2);
+        int highlightB = Math.min(255, (b + 255) / 2);
+        mGlowPaint.setColor(Color.argb(82, r, g, b));
+        mBorderPaint.setShader(
+            new LinearGradient(
+                bounds.left,
+                bounds.top,
+                bounds.right,
+                bounds.bottom,
+                new int[] {
+                  Color.argb(235, highlightR, highlightG, highlightB),
+                  Color.argb(120, r, g, b),
+                  Color.argb(210, r, g, b)
+                },
+                null,
+                Shader.TileMode.CLAMP));
+        return;
+      }
+      mBorderPaint.setShader(
+          mSpec.borderGlow
+              ? new LinearGradient(
+                  bounds.left,
+                  bounds.top,
+                  bounds.right,
+                  bounds.bottom,
+                  new int[] {
+                    Color.argb(204, 255, 255, 255),
+                    Color.argb(26, 255, 255, 255),
+                    Color.argb(114, 255, 255, 255)
+                  },
+                  null,
+                  Shader.TileMode.CLAMP)
+              : new LinearGradient(
+                  bounds.left,
+                  bounds.top,
+                  bounds.right,
+                  bounds.bottom,
+                  new int[] {Color.argb(61, 255, 255, 255), Color.argb(36, 255, 255, 255)},
+                  null,
+                  Shader.TileMode.CLAMP));
     }
 
     @Override
@@ -1017,28 +1969,7 @@ public final class Alch3myRecentsLayoutEngine
               },
               new float[] {0f, 0.45f, 0.52f, 1f},
               Shader.TileMode.CLAMP);
-      mBorderPaint.setShader(
-          mSpec.borderGlow
-              ? new LinearGradient(
-                  bounds.left,
-                  bounds.top,
-                  bounds.right,
-                  bounds.bottom,
-                  new int[] {
-                    Color.argb(204, 255, 255, 255),
-                    Color.argb(26, 255, 255, 255),
-                    Color.argb(114, 255, 255, 255)
-                  },
-                  null,
-                  Shader.TileMode.CLAMP)
-              : new LinearGradient(
-                  bounds.left,
-                  bounds.top,
-                  bounds.right,
-                  bounds.bottom,
-                  new int[] {Color.argb(61, 255, 255, 255), Color.argb(36, 255, 255, 255)},
-                  null,
-                  Shader.TileMode.CLAMP));
+      updateBorderShaders();
       updateFallbackBounds();
       updateFallbackShaders();
     }
@@ -1095,13 +2026,24 @@ public final class Alch3myRecentsLayoutEngine
               Shader.TileMode.CLAMP));
     }
 
+    private void fill(Canvas canvas, Rect bounds, Paint paint) {
+      canvas.drawRoundRect(
+          bounds.left,
+          bounds.top,
+          bounds.right,
+          bounds.bottom,
+          mCornerRadius,
+          mCornerRadius,
+          paint);
+    }
+
     @Override
     public void draw(Canvas canvas) {
       Rect bounds = getBounds();
       float baseAlpha = clamp(mDepthShade * 0.50f * mSpec.shadowDepth, 0f, 0.64f);
       if (baseAlpha > 0f) {
         mDepthPaint.setColor(Color.argb(Math.round(baseAlpha * 255f), 3, 6, 14));
-        canvas.drawRect(bounds, mDepthPaint);
+        fill(canvas, bounds, mDepthPaint);
       }
 
       float yTilt = clamp(Math.abs(mRotationY) / 70f, 0f, 1f) * 0.34f * mSpec.shadowDepth;
@@ -1109,14 +2051,14 @@ public final class Alch3myRecentsLayoutEngine
         mDirectionalPaint.setShader(
             mRotationY > 0f ? mHorizontalLeftShader : mHorizontalRightShader);
         mDirectionalPaint.setAlpha(Math.round(clamp(yTilt, 0f, 0.50f) * 255f));
-        canvas.drawRect(bounds, mDirectionalPaint);
+        fill(canvas, bounds, mDirectionalPaint);
       }
 
       float xTilt = clamp(Math.abs(mRotationX) / 55f, 0f, 1f) * 0.28f * mSpec.shadowDepth;
       if (xTilt > 0.01f) {
         mDirectionalPaint.setShader(mRotationX > 0f ? mVerticalBottomShader : mVerticalTopShader);
         mDirectionalPaint.setAlpha(Math.round(clamp(xTilt, 0f, 0.45f) * 255f));
-        canvas.drawRect(bounds, mDirectionalPaint);
+        fill(canvas, bounds, mDirectionalPaint);
       }
 
       if (mShowFallback && !mFallbackContentBounds.isEmpty()) {
@@ -1158,14 +2100,26 @@ public final class Alch3myRecentsLayoutEngine
       }
 
       if (mBorderWidth > 0f) {
+        float corner = Math.max(1f, mCornerRadius);
+        if (mSpec.appAccentGlow) {
+          float glowInset = mGlowPaint.getStrokeWidth() * 0.5f;
+          canvas.drawRoundRect(
+              bounds.left + glowInset,
+              bounds.top + glowInset,
+              bounds.right - glowInset,
+              bounds.bottom - glowInset,
+              corner,
+              corner,
+              mGlowPaint);
+        }
         float inset = mBorderWidth * 0.5f;
         canvas.drawRoundRect(
             bounds.left + inset,
             bounds.top + inset,
             bounds.right - inset,
             bounds.bottom - inset,
-            Math.max(1f, mCornerRadius),
-            Math.max(1f, mCornerRadius),
+            corner,
+            corner,
             mBorderPaint);
       }
     }
@@ -1180,6 +2134,7 @@ public final class Alch3myRecentsLayoutEngine
       mDepthPaint.setColorFilter(colorFilter);
       mDirectionalPaint.setColorFilter(colorFilter);
       mSheenPaint.setColorFilter(colorFilter);
+      mGlowPaint.setColorFilter(colorFilter);
       mBorderPaint.setColorFilter(colorFilter);
       mFallbackBackgroundPaint.setColorFilter(colorFilter);
       mFallbackHaloPaint.setColorFilter(colorFilter);
@@ -1202,16 +2157,41 @@ public final class Alch3myRecentsLayoutEngine
     private final Paint mBasePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mSecondPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPullPillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPullPillBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPullTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPullArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mPullTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect mBounds = new Rect();
+    private final RectF mPullPillRect = new RectF();
+    private final RectF mPullArcRect = new RectF();
     private final RecentsThemeSpec mSpec;
+    private final float mDensity;
+    private final String mPullHint;
+    private final String mReleaseHint;
     private float mProgress = 1f;
+    private float mPullClearProgress;
     private int mAlpha = 255;
 
-    BackdropDrawable(RecentsThemeSpec spec) {
+    BackdropDrawable(RecentsThemeSpec spec, float density, String pullHint, String releaseHint) {
       mSpec = spec;
+      mDensity = density;
+      mPullHint = pullHint;
+      mReleaseHint = releaseHint;
       mBasePaint.setStyle(Paint.Style.FILL);
       mAccentPaint.setStyle(Paint.Style.FILL);
       mSecondPaint.setStyle(Paint.Style.FILL);
+      mPullPillPaint.setStyle(Paint.Style.FILL);
+      mPullPillBorderPaint.setStyle(Paint.Style.STROKE);
+      mPullPillBorderPaint.setStrokeWidth(1.2f * density);
+      mPullTrackPaint.setStyle(Paint.Style.STROKE);
+      mPullTrackPaint.setStrokeWidth(2.6f * density);
+      mPullArcPaint.setStyle(Paint.Style.STROKE);
+      mPullArcPaint.setStrokeWidth(2.8f * density);
+      mPullArcPaint.setStrokeCap(Paint.Cap.ROUND);
+      mPullTextPaint.setColor(Color.WHITE);
+      mPullTextPaint.setTextSize(13.5f * density);
+      mPullTextPaint.setFakeBoldText(true);
     }
 
     @Override
@@ -1260,11 +2240,88 @@ public final class Alch3myRecentsLayoutEngine
         canvas.drawRect(mBounds, mAccentPaint);
         canvas.drawRect(mBounds, mSecondPaint);
       }
+      if (mPullClearProgress > 0.01f && !mBounds.isEmpty()) {
+        drawPullClearIndicator(canvas);
+      }
     }
 
+    private void drawPullClearIndicator(Canvas canvas) {
+      boolean ready = mPullClearProgress >= 0.99f;
+      String label = ready ? mReleaseHint : mPullHint;
+      float alphaScale = clamp(mPullClearProgress * 2.4f, 0f, 1f);
+      float ringRadius = 10.5f * mDensity;
+      float padH = 16f * mDensity;
+      float gap = 10f * mDensity;
+      float textWidth = mPullTextPaint.measureText(label);
+      float pillHeight = 40f * mDensity;
+      float pillWidth = padH * 2f + ringRadius * 2f + gap + textWidth;
+      float centerX = mBounds.centerX();
+      float centerY =
+          Math.max(72f * mDensity, mBounds.height() * 0.085f) + mPullClearProgress * 22f * mDensity;
+      mPullPillRect.set(
+          centerX - pillWidth * 0.5f,
+          centerY - pillHeight * 0.5f,
+          centerX + pillWidth * 0.5f,
+          centerY + pillHeight * 0.5f);
+
+      int accent = mSpec.accentColor;
+      int accentR = Color.red(accent);
+      int accentG = Color.green(accent);
+      int accentB = Color.blue(accent);
+      mPullPillPaint.setColor(
+          ready
+              ? Color.argb(Math.round(210 * alphaScale), accentR / 2, accentG / 2, accentB / 2)
+              : Color.argb(Math.round(186 * alphaScale), 14, 18, 26));
+      mPullPillBorderPaint.setColor(
+          ready
+              ? Color.argb(Math.round(240 * alphaScale), accentR, accentG, accentB)
+              : Color.argb(Math.round(115 * alphaScale), 255, 255, 255));
+      float corner = pillHeight * 0.5f;
+      canvas.drawRoundRect(mPullPillRect, corner, corner, mPullPillPaint);
+      canvas.drawRoundRect(mPullPillRect, corner, corner, mPullPillBorderPaint);
+
+      float ringCenterX = mPullPillRect.left + padH + ringRadius;
+      mPullArcRect.set(
+          ringCenterX - ringRadius,
+          centerY - ringRadius,
+          ringCenterX + ringRadius,
+          centerY + ringRadius);
+      mPullTrackPaint.setColor(Color.argb(Math.round(64 * alphaScale), 255, 255, 255));
+      canvas.drawOval(mPullArcRect, mPullTrackPaint);
+
+      mPullArcPaint.setColor(
+          ready
+              ? Color.argb(Math.round(255 * alphaScale), 255, 255, 255)
+              : Color.argb(Math.round(245 * alphaScale), accentR, accentG, accentB));
+      canvas.drawArc(mPullArcRect, -90f, 360f * mPullClearProgress, false, mPullArcPaint);
+
+      mPullTextPaint.setAlpha(Math.round(255 * alphaScale));
+      Paint.FontMetrics fm = mPullTextPaint.getFontMetrics();
+      float textBaseline = centerY - (fm.ascent + fm.descent) * 0.5f;
+      canvas.drawText(label, ringCenterX + ringRadius + gap, textBaseline, mPullTextPaint);
+    }
+
+    void setPullClearProgress(float progress) {
+      float clamped = clamp(progress, 0f, 1f);
+      if (Math.abs(mPullClearProgress - clamped) < 0.004f
+          && !(clamped == 0f && mPullClearProgress != 0f)
+          && !(clamped == 1f && mPullClearProgress != 1f)) {
+        return;
+      }
+      mPullClearProgress = clamped;
+      invalidateSelf();
+    }
+
+    private int mLastAppliedAlpha = -1;
+
     void setProgress(float progress) {
-      mProgress = clamp(progress, 0f, 1f);
-      int alpha = Math.round(mProgress * mAlpha);
+      float clamped = clamp(progress, 0f, 1f);
+      int alpha = Math.round(clamped * mAlpha);
+      if (alpha == mLastAppliedAlpha && Math.abs(clamped - mProgress) < 0.001f) {
+        return;
+      }
+      mProgress = clamped;
+      mLastAppliedAlpha = alpha;
       mAccentPaint.setAlpha(alpha);
       mSecondPaint.setAlpha(alpha);
       invalidateSelf();
@@ -1281,6 +2338,11 @@ public final class Alch3myRecentsLayoutEngine
       mBasePaint.setColorFilter(colorFilter);
       mAccentPaint.setColorFilter(colorFilter);
       mSecondPaint.setColorFilter(colorFilter);
+      mPullPillPaint.setColorFilter(colorFilter);
+      mPullPillBorderPaint.setColorFilter(colorFilter);
+      mPullTrackPaint.setColorFilter(colorFilter);
+      mPullArcPaint.setColorFilter(colorFilter);
+      mPullTextPaint.setColorFilter(colorFilter);
       invalidateSelf();
     }
 

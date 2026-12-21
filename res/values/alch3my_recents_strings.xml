@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 Alch3myOS
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="alch3my_recents_enabled_title">Customizable recents</string>
+    <string name="alch3my_recents_enabled_summary">Off brings back the standard recents, including the grid on tablets</string>
+    <string name="alch3my_recents_stock_category">Standard recents</string>
+
+    <string name="alch3my_recents_key_layout_favorites" translatable="false">pref_alch3my_recents_layout_favorites</string>
+    <string name="alch3my_recents_layout_favorites">Favorite layouts</string>
+    <string name="alch3my_recents_layout_favorites_all">The layout button goes through every layout</string>
+    <string name="alch3my_recents_layout_favorites_some">The layout button goes through: %1$s</string>
+
+    <string name="alch3my_recents_cleared">Apps cleared</string>
+
+    <string name="alch3my_recents_info_opacity">Info card opacity</string>
+    <string name="alch3my_recents_card_elevation_summary">Shadow under the app cards and the info card</string>
+    <string name="alch3my_recents_low_res_summary">Uses less memory. Only on devices that keep small previews</string>
+    <string name="alch3my_recents_bounce_summary">How far a card swings past the center before it settles</string>
+
+    <string name="alch3my_recents_preset_light">Featherlight</string>
+    <string-array name="alch3my_recents_creation_entries">
+        <item>@string/alch3my_recents_preset_arcane</item>
+        <item>@string/alch3my_recents_preset_frosted</item>
+        <item>@string/alch3my_recents_preset_cyber</item>
+        <item>@string/alch3my_recents_preset_minimal</item>
+        <item>@string/alch3my_recents_preset_stock</item>
+        <item>@string/alch3my_recents_preset_light</item>
+    </string-array>
+    <string-array name="alch3my_recents_creation_values" translatable="false">
+        <item>arcane</item>
+        <item>frosted</item>
+        <item>cyber</item>
+        <item>minimal</item>
+        <item>stock</item>
+        <item>light</item>
+    </string-array>
+
+    <string name="alch3my_recents_note_battery_saver">Battery Saver is on: blur, reflections, sheen and aurora are paused</string>
+    <string name="alch3my_recents_note_calm">Effects are resting: blur, reflections, sheen and aurora are paused</string>
+    <string name="alch3my_recents_note_screen_reader">A screen reader is on: recents uses a flat layout, so cards are read in order</string>
+</resources>
