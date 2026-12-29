@@ -195,10 +195,19 @@ constructor(
                 // Recents scale should only matter when dismissing the home task in 3p launchers,
                 // as recents scales during swipe up while the home task is dismissed. Otherwise,
                 // when dismissing we should be at the default recents scale.
-                val driverThreshold =
+                val rawThreshold =
                     dismissedTaskSecondaryDimension *
                         verticalFactor *
                         RECENTS_SCALE_PROPERTY.get(recentsView)
+                val driverThreshold =
+                    if (
+                        dismissedTaskData.finalPosition != 0f &&
+                            abs(rawThreshold) > abs(dismissedTaskData.finalPosition) * 0.8f
+                    ) {
+                        dismissedTaskData.finalPosition * 0.8f
+                    } else {
+                        rawThreshold
+                    }
                 springSet.playAfterThreshold(
                     driverThreshold = driverThreshold,
                     triggeredSpringSet = reflowSpringSet,
@@ -701,6 +710,15 @@ constructor(
             .sortedBy { it.second }
 
     private fun willTaskBeVisibleAfterDismiss(taskView: TaskView, taskTranslation: Int): Boolean {
+        if (recentsView.isAlch3myRecentsOverlayActive()) {
+            if (recentsView.isAlch3myGrid()) {
+                return recentsView.isAlch3myGridCardNear(taskView, 1)
+            }
+            val index = recentsView.indexOfChild(taskView)
+            if (index >= 0 && abs(index - recentsView.currentPage) <= 4) {
+                return true
+            }
+        }
         val screenStart = recentsView.pagedOrientationHandler.getPrimaryScroll(recentsView)
         val screenEnd =
             screenStart + recentsView.pagedOrientationHandler.getMeasuredSize(recentsView)
@@ -1206,8 +1224,10 @@ constructor(
                     rebalanceTasksInGrid(highestVisibleTaskView)
                 }
                 pageBeginTransition()
-                currentPage = pageToSnapTo
+                currentPage =
+                    if (childCount > 0) pageToSnapTo.coerceIn(0, childCount - 1) else 0
                 dispatchScrollChanged()
+                onAlch3myTaskDismissed()
                 if (
                     isClearAllHidden &&
                         !(mContainer as ActivityContext)
@@ -1415,7 +1435,13 @@ constructor(
                     canSpringEnd = true
                 }
             }
-            spring.addEndListener { _, _, _, _ ->
+            spring.addEndListener { _, canceled, value, _ ->
+                if (
+                    !canceled &&
+                        abs(value - minimumDistance) < spring.minimumVisibleChange * 2f
+                ) {
+                    canSpringEnd = true
+                }
                 if (!canSpringEnd || runningSpringCount == 0) {
                     return@addEndListener
                 }
@@ -1461,6 +1487,12 @@ constructor(
                     val startVelocity =
                         abs(velocity).coerceAtLeast(abs(minVelocity)) * velocity.sign
                     triggeredSpringSet.driverSpring.setStartVelocity(startVelocity)
+                    triggeredSpringSet.start()
+                }
+            }
+            driverSpring.addEndListener { _, canceled, _, _ ->
+                if (!isTriggered && !canceled && !isEnding && !hasEnded) {
+                    isTriggered = true
                     triggeredSpringSet.start()
                 }
             }

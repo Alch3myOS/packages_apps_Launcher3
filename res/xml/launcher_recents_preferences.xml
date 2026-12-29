@@ -29,7 +29,7 @@
             android:key="pref_alch3my_recents_enabled"
             android:title="@string/alch3my_recents_enabled_title"
             android:summary="@string/alch3my_recents_enabled_summary"
-            android:defaultValue="true"
+            android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
@@ -339,7 +339,7 @@
                 android:key="@string/alch3my_recents_key_invert_swipe"
                 android:title="@string/alch3my_recents_invert_swipe"
                 android:summary="@string/alch3my_recents_invert_swipe_summary"
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:persistent="true"
                 launcher:iconSpaceReserved="false" />
             <SwitchPreferenceCompat

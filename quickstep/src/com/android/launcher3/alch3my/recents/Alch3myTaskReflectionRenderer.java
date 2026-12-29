@@ -62,9 +62,13 @@ final class Alch3myTaskReflectionRenderer {
       float strength = task == appearing ? appeared : 1f;
       if (strength <= 0f
           || !task.isAlch3myReflectionEnabled()
+          || task.isBeingDismissed()
+          || task.isBeingDraggedForDismissal()
           || task.getGroupTask() == null
           || task.getVisibility() != View.VISIBLE
           || task.getAlpha() < 0.02f
+          || Math.abs(task.getRotationY()) > 75f
+          || Math.abs(task.getRotationX()) > 75f
           || task.getWidth() <= 0
           || task.getHeight() <= 0) continue;
 

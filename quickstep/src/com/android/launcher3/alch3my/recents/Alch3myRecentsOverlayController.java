@@ -122,6 +122,10 @@ public final class Alch3myRecentsOverlayController {
     mLayoutEngine.releaseTaskView(taskView);
   }
 
+  public void onTaskDismissed() {
+    mLayoutEngine.onTaskDismissed();
+  }
+
   public boolean aimAtCard(TaskView taskView, RemoteTargetHandle[] windows) {
     return isInUse() && mLayoutEngine.aimAtCard(taskView, windows);
   }

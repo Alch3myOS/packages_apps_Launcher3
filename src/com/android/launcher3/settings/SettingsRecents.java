@@ -152,6 +152,9 @@ public class SettingsRecents extends CollapsingToolbarBaseActivity
         if (LauncherPrefs.RECENTS_MEMINFO.getSharedPrefKey().equals(key)) {
             LauncherAppState.INSTANCE.executeIfCreated(app -> app.setNeedsRestart());
         }
+        if (Alch3myRecentsPrefs.isRecentsKey(key)) {
+            Alch3myRecentsPrefs.pushToSettings(this);
+        }
     }
 
     private boolean startPreference(String fragment, Bundle args, String key) {
@@ -885,6 +888,12 @@ public class SettingsRecents extends CollapsingToolbarBaseActivity
         @Override
         public void onStart() {
             super.onStart();
+            if (getContext() != null && Alch3myRecentsPrefs.pullFromSettingsIfChanged(getContext())) {
+                syncPreferencesFromStorage(getPreferenceScreen());
+                if (mPreviewView != null) {
+                    selectRecentsTab(mRecentsTab);
+                }
+            }
             if (mNoteView == null) return;
             if (mConditions == null) {
                 mConditions = new RecentsConditions(requireContext(), this::updateNote);

@@ -835,8 +835,8 @@ public abstract class RecentsView<
     private float mAlch3myPullClearDownY;
     private float mAlch3myPullClearProgress;
     private final Matrix mAlch3myTurn = new Matrix();
-    private static final float[] ALCH3MY_TURN = {0, -1, 0, 1, 0, 0, 0, 0, 1};
-    private static final float[] ALCH3MY_TURN_RTL = {0, 1, 0, 1, 0, 0, 0, 0, 1};
+    private static final float[] ALCH3MY_TURN = {0, 1, 0, 1, 0, 0, 0, 0, 1};
+    private static final float[] ALCH3MY_TURN_RTL = {0, -1, 0, 1, 0, 0, 0, 0, 1};
     private boolean mAlch3myClearPending;
 
     @Nullable
@@ -1000,17 +1000,18 @@ public abstract class RecentsView<
             final int restoreCount = canvas.save();
 
             int scroll = getDrawnOverScroll();
+            int drawScroll = isSwipeInverted() ? -scroll : scroll;
             if (isAlch3mySwipeVertical()) {
-                canvas.translate(0, mIsRtl ? scroll : -scroll);
+                canvas.translate(0, mIsRtl ? -drawScroll : drawScroll);
             } else {
-                getPagedOrientationHandler().setPrimary(canvas, CANVAS_TRANSLATE, scroll);
+                getPagedOrientationHandler().setPrimary(canvas, CANVAS_TRANSLATE, drawScroll);
             }
 
             if (mOverScrollShift != scroll) {
                 mOverScrollShift = scroll;
                 dispatchScrollChanged();
-                flushAlch3myLayout();
             }
+            flushAlch3myLayout();
 
             drawAlch3myReflections(canvas);
 
@@ -1020,8 +1021,8 @@ public abstract class RecentsView<
             if (mOverScrollShift != 0) {
                 mOverScrollShift = 0;
                 dispatchScrollChanged();
-                flushAlch3myLayout();
             }
+            flushAlch3myLayout();
             drawAlch3myReflections(canvas);
             super.dispatchDraw(canvas);
         }
@@ -2919,6 +2920,12 @@ public abstract class RecentsView<
     public void requestAlch3myLayout() {
         if (mAlch3myRecentsOverlayController != null) {
             mAlch3myRecentsOverlayController.updateLayout();
+        }
+    }
+
+    public void onAlch3myTaskDismissed() {
+        if (mAlch3myRecentsOverlayController != null) {
+            mAlch3myRecentsOverlayController.onTaskDismissed();
         }
     }
 

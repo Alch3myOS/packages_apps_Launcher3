@@ -435,7 +435,7 @@
 
     <string name="alch3my_recents_key_invert_swipe" translatable="false">pref_alch3my_recents_invert_swipe</string>
     <string name="alch3my_recents_invert_swipe">Invert swipe direction</string>
-    <string name="alch3my_recents_invert_swipe_summary">Reverse left and right swiping when scrolling through recent apps</string>
+    <string name="alch3my_recents_invert_swipe_summary">Match swipe direction for horizontal and vertical recents layouts</string>
 
     <string name="alch3my_recents_key_app_accent_glow" translatable="false">pref_alch3my_recents_app_accent_glow</string>
     <string name="alch3my_recents_app_accent_glow">App-accent dynamic glow</string>

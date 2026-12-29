@@ -186,9 +186,14 @@ class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
         side = 1f
         downX = ev.x
         val taskBeingDragged =
-            recentsView.taskViews.firstOrNull {
-                recentsView.isTaskViewVisible(it) && container.dragLayer.isEventOverView(it, ev)
-            }
+            recentsView.taskViews
+                .filter {
+                    recentsView.isTaskViewVisible(it) && container.dragLayer.isEventOverView(it, ev)
+                }
+                .maxWithOrNull(
+                    compareBy<TaskView> { it.translationZ + it.elevation }
+                        .thenBy { if (it === recentsView.currentPageTaskView) 1 else 0 }
+                )
                 // If event is not over a taskView, check if it would have been either over the
                 // currently dismissing task being dragged, or over where the next task will be.
                 ?: recentsView.taskViews.firstOrNull { taskView ->

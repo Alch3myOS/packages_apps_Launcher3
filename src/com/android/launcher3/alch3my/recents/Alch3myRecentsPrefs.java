@@ -6,8 +6,14 @@ package com.android.launcher3.alch3my.recents;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.ContentObserver;
 import android.graphics.Color;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.Log;
 import androidx.annotation.StringRes;
 import androidx.core.graphics.ColorUtils;
 import com.android.launcher3.LauncherFiles;
@@ -197,13 +203,18 @@ public final class Alch3myRecentsPrefs {
   public static final String GLASS_MATRIX = "matrix";
   public static final String GLASS_LASER = "laser";
 
+  private static final String TAG = "Alch3myRecentsPrefs";
+  public static final String SETTINGS_SYNC_KEY = "alch3my_recents_preset_sync";
   private static final String KEY_PREFIX = "pref_alch3my_recents_";
 
   private static final int JSON_VERSION = 1;
   private static final int MAX_IMPORT_LENGTH = 64 * 1024;
   private static final String RUNTIME_DEFAULTS_VERSION_KEY =
       "pref_alch3my_recents_runtime_defaults_version";
-  private static final int RUNTIME_DEFAULTS_VERSION = 3;
+  private static final int RUNTIME_DEFAULTS_VERSION = 4;
+
+  private static volatile boolean sSyncObserverRegistered;
+  private static volatile String sLastSyncedJson;
 
   private Alch3myRecentsPrefs() {}
 
@@ -246,6 +257,7 @@ public final class Alch3myRecentsPrefs {
         .edit()
         .putString(key(context, KEY_LAYOUT_FAVORITES), TextUtils.join(",", layouts))
         .apply();
+    pushToSettings(context);
   }
 
   public static String getString(Context context, @StringRes int key, String defaultValue) {
@@ -282,7 +294,92 @@ public final class Alch3myRecentsPrefs {
         || (light && isUntouched(context, preferences))) {
       applyStartingPreset(context, light);
     }
-    preferences.edit().putInt(RUNTIME_DEFAULTS_VERSION_KEY, RUNTIME_DEFAULTS_VERSION).apply();
+    SharedPreferences.Editor editor = preferences.edit();
+    if (version < 4 && !preferences.contains(key(context, KEY_INVERT_SWIPE))) {
+      editor.putBoolean(key(context, KEY_INVERT_SWIPE), true);
+    }
+    editor.putInt(RUNTIME_DEFAULTS_VERSION_KEY, RUNTIME_DEFAULTS_VERSION).apply();
+  }
+
+  public static void ensureSyncObserver(Context context) {
+    if (context == null) return;
+    Context app = context.getApplicationContext();
+    if (app == null) app = context;
+    if (!sSyncObserverRegistered) {
+      synchronized (Alch3myRecentsPrefs.class) {
+        if (!sSyncObserverRegistered) {
+          sSyncObserverRegistered = true;
+          final Context observerContext = app;
+          try {
+            Uri uri = Settings.Secure.getUriFor(SETTINGS_SYNC_KEY);
+            observerContext
+                .getContentResolver()
+                .registerContentObserver(
+                    uri,
+                    false,
+                    new ContentObserver(new Handler(Looper.getMainLooper())) {
+                      @Override
+                      public void onChange(boolean selfChange) {
+                        pullFromSettingsIfChanged(observerContext);
+                      }
+                    });
+          } catch (RuntimeException e) {
+            sSyncObserverRegistered = false;
+            Log.w(TAG, "Failed to register recents preset sync observer", e);
+          }
+        }
+      }
+    }
+    try {
+      String existing = Settings.Secure.getString(app.getContentResolver(), SETTINGS_SYNC_KEY);
+      if (TextUtils.isEmpty(existing)) {
+        pushToSettings(app);
+      } else {
+        pullFromSettingsIfChanged(app);
+      }
+    } catch (RuntimeException e) {
+      Log.w(TAG, "Failed initial recents preset sync", e);
+    }
+  }
+
+  public static String exportSyncJson(Context context) throws JSONException {
+    SharedPreferences preferences = getPreferences(context);
+    JSONObject values = new JSONObject();
+    Map<String, ?> all = preferences.getAll();
+    for (KeySpec spec : keySpecs(context)) {
+      Object value = all.get(spec.key);
+      values.put(spec.key, value == null ? spec.defaultValue : value);
+    }
+    JSONObject export = new JSONObject();
+    export.put("version", JSON_VERSION);
+    export.put("enabled", isEnabled(context));
+    export.put("preferences", values);
+    return export.toString();
+  }
+
+  public static void pushToSettings(Context context) {
+    if (context == null) return;
+    try {
+      String json = exportSyncJson(context);
+      if (json.equals(sLastSyncedJson)) return;
+      sLastSyncedJson = json;
+      Settings.Secure.putString(context.getContentResolver(), SETTINGS_SYNC_KEY, json);
+    } catch (JSONException | RuntimeException e) {
+      Log.w(TAG, "Failed to mirror recents preset to Settings.Secure", e);
+    }
+  }
+
+  public static boolean pullFromSettingsIfChanged(Context context) {
+    if (context == null) return false;
+    try {
+      String json = Settings.Secure.getString(context.getContentResolver(), SETTINGS_SYNC_KEY);
+      if (TextUtils.isEmpty(json) || json.equals(sLastSyncedJson)) return false;
+      sLastSyncedJson = json;
+      return importJsonInternal(context, json, false);
+    } catch (JSONException | RuntimeException e) {
+      Log.w(TAG, "Failed to apply synced recents preset", e);
+      return false;
+    }
   }
 
   private static void applyStartingPreset(Context context, boolean light) {
@@ -313,6 +410,7 @@ public final class Alch3myRecentsPrefs {
     }
     editor.apply();
     if (RecentsConditions.isLightPhone(context)) applyStartingPreset(context, true);
+    pushToSettings(context);
   }
 
   public static String exportJson(Context context) throws JSONException {
@@ -330,6 +428,11 @@ public final class Alch3myRecentsPrefs {
 
   /** Validates the complete payload before applying any imported preference values. */
   public static void importJson(Context context, String json) throws JSONException {
+    importJsonInternal(context, json, true);
+  }
+
+  private static boolean importJsonInternal(Context context, String json, boolean pushSync)
+      throws JSONException {
     if (json == null || json.length() > MAX_IMPORT_LENGTH) {
       throw new JSONException("Recents preset is missing or too large");
     }
@@ -354,6 +457,10 @@ public final class Alch3myRecentsPrefs {
     }
 
     SharedPreferences.Editor editor = getPreferences(context).edit();
+    if (export.has("enabled") && export.get("enabled") instanceof Boolean) {
+      editor.putBoolean(
+          LauncherPrefs.ALCH3MY_RECENTS.getSharedPrefKey(), export.getBoolean("enabled"));
+    }
     for (KeySpec spec : specs) {
       if (values.has(spec.key)) {
         Object value = values.get(spec.key);
@@ -367,6 +474,10 @@ public final class Alch3myRecentsPrefs {
       }
     }
     editor.apply();
+    if (pushSync) {
+      pushToSettings(context);
+    }
+    return true;
   }
 
   private static List<String> toNames(JSONObject object) {
@@ -442,7 +553,7 @@ public final class Alch3myRecentsPrefs {
         new KeySpec(key(context, KEY_SHOW_CPU), false),
         new KeySpec(
             key(context, KEY_ACTION_ORDER), "clear_all,screenshot,split,lens", ACTION_ORDERS),
-        new KeySpec(key(context, KEY_INVERT_SWIPE), false),
+        new KeySpec(key(context, KEY_INVERT_SWIPE), true),
         new KeySpec(key(context, KEY_APP_ACCENT_GLOW), false),
         new KeySpec(key(context, KEY_VELOCITY_TILT), true),
         new KeySpec(key(context, KEY_PULL_DOWN_CLEAR_ALL), false),
@@ -733,6 +844,7 @@ public final class Alch3myRecentsPrefs {
         .putBoolean(key(context, KEY_SHOW_RAM), showRam)
         .putBoolean(key(context, KEY_SHOW_CPU), false);
     editor.apply();
+    pushToSettings(context);
   }
 
   public static String randomize(Context context) {
@@ -793,6 +905,7 @@ public final class Alch3myRecentsPrefs {
             useCustomAccent ? COLOR_SOURCE_CUSTOM : COLOR_SOURCE_MONET)
         .putInt(key(context, KEY_CUSTOM_ACCENT), customAccent)
         .apply();
+    pushToSettings(context);
 
     return layoutLabel(context, layout) + " \u00b7 " + glassTintLabel(context, glassTint);
   }

@@ -177,7 +177,7 @@ public final class RecentsThemePresets {
         actionOrder,
         !screenReader
             && Alch3myRecentsPrefs.getBoolean(
-                context, Alch3myRecentsPrefs.KEY_INVERT_SWIPE, false),
+                context, Alch3myRecentsPrefs.KEY_INVERT_SWIPE, true),
         Alch3myRecentsPrefs.getBoolean(context, Alch3myRecentsPrefs.KEY_APP_ACCENT_GLOW, false),
         !screenReader
             && Alch3myRecentsPrefs.getBoolean(

@@ -152,6 +152,7 @@ public final class Alch3myRecentsLayoutEngine
   private float mVelocityTilt;
   private boolean mTiltDecayScheduled;
   private float mPullClearProgress;
+  private int mAppliedBlurRadius = -1;
   private final Runnable mTiltDecayRunnable =
       new Runnable() {
         @Override
@@ -182,6 +183,7 @@ public final class Alch3myRecentsLayoutEngine
     mGrid = new RecentsGrid(mContext, mDensity, this::requestUpdate);
     mPreferences = Alch3myRecentsPrefs.getPreferences(mContext);
     Alch3myRecentsPrefs.ensureRuntimeDefaults(mContext);
+    Alch3myRecentsPrefs.ensureSyncObserver(mContext);
   }
 
   public void preparePresentation() {
@@ -318,7 +320,7 @@ public final class Alch3myRecentsLayoutEngine
     if (mResolvedSpec != null) {
       return mResolvedSpec.invertSwipe;
     }
-    return Alch3myRecentsPrefs.getBoolean(mContext, Alch3myRecentsPrefs.KEY_INVERT_SWIPE, false);
+    return Alch3myRecentsPrefs.getBoolean(mContext, Alch3myRecentsPrefs.KEY_INVERT_SWIPE, true);
   }
 
   public boolean isPullDownClearAllEnabled() {
@@ -528,6 +530,7 @@ public final class Alch3myRecentsLayoutEngine
     measureCard(viewWidth, viewHeight);
     float cardWidth = mCardWidth;
     float cardHeight = mCardHeight;
+    float cameraDist = RecentsLayoutTransform.cameraDistance(cardWidth, cardHeight, mDensityDpi);
     int currentPage = mRecentsView.getCurrentPage();
     if (mActive
         && mResolvedSpec.haptics
@@ -539,9 +542,11 @@ public final class Alch3myRecentsLayoutEngine
     mLastPage = currentPage;
 
     boolean reflectionOn = reflectionEnabled();
-    for (int index = 0; index < mRecentsView.getChildCount(); index++) {
-      if (!(mRecentsView.getChildAt(index) instanceof TaskView)) continue;
-      TaskView taskView = (TaskView) mRecentsView.getChildAt(index);
+    int childCount = mRecentsView.getChildCount();
+    for (int index = 0; index < childCount; index++) {
+      View child = mRecentsView.getChildAt(index);
+      if (!(child instanceof TaskView)) continue;
+      TaskView taskView = (TaskView) child;
       int pageScroll = mRecentsView.getScrollForPage(index);
       float w = taskView.getWidth() > 0 ? taskView.getWidth() : viewWidth;
       float h = taskView.getHeight() > 0 ? taskView.getHeight() : viewHeight;
@@ -582,6 +587,7 @@ public final class Alch3myRecentsLayoutEngine
           taskView,
           cardWidth,
           cardHeight,
+          cameraDist,
           offset,
           distance,
           compensationX,
@@ -853,9 +859,12 @@ public final class Alch3myRecentsLayoutEngine
     resetVelocityTilt();
     int cards = 0;
     float cardRatio = 0f;
-    for (TaskView taskView : mRecentsView.getTaskViews()) {
-      if (cards++ == 0 && taskView.getWidth() > 0) {
-        cardRatio = taskView.getHeight() / (float) taskView.getWidth();
+    int childCount = mRecentsView.getChildCount();
+    for (int i = 0; i < childCount; i++) {
+      View child = mRecentsView.getChildAt(i);
+      if (!(child instanceof TaskView)) continue;
+      if (cards++ == 0 && child.getWidth() > 0) {
+        cardRatio = child.getHeight() / (float) child.getWidth();
       }
     }
     if (cardRatio <= 0f) cardRatio = viewHeight / (float) viewWidth;
@@ -883,16 +892,20 @@ public final class Alch3myRecentsLayoutEngine
         Math.abs(mRecentsView.getPagedOrientationHandler().getDegreesRotated()) % 180f == 0f;
     float cardWidth = mGrid.getCardWidth();
     float cardHeight = mGrid.getCardHeight();
+    float cameraDist = RecentsLayoutTransform.cameraDistance(cardWidth, cardHeight, mDensityDpi);
     int order = 0;
     int first = -1;
     int last = -1;
-    for (TaskView taskView : mRecentsView.getTaskViews()) {
+    for (int i = 0; i < childCount; i++) {
+      View child = mRecentsView.getChildAt(i);
+      if (!(child instanceof TaskView)) continue;
+      TaskView taskView = (TaskView) child;
       int index = order++;
       taskView.setAlch3myReflectionEnabled(false);
       float slot = index;
       float reflow = primaryHorizontal ? taskView.getAlch3myReflow() : 0f;
       if (reflow != 0f) {
-        float unit = getPageUnit(mRecentsView.indexOfChild(taskView), viewWidth);
+        float unit = getPageUnit(i, viewWidth);
         slot += (mRecentsView.isRtl() ? -reflow : reflow) / unit;
       }
       float y = mGrid.centerY(slot);
@@ -913,6 +926,7 @@ public final class Alch3myRecentsLayoutEngine
           taskView,
           cardWidth,
           cardHeight,
+          cameraDist,
           0f,
           Math.min(MAX_ENTER_TURNS, index - first),
           getCompensationX(taskView),
@@ -1165,9 +1179,11 @@ public final class Alch3myRecentsLayoutEngine
   }
 
   private void applyMissingTaskStyles() {
-    for (TaskView taskView : mRecentsView.getTaskViews()) {
-      if (!mTaskOverlays.containsKey(taskView)) {
-        styleTaskView(taskView);
+    int count = mRecentsView.getChildCount();
+    for (int i = 0; i < count; i++) {
+      View child = mRecentsView.getChildAt(i);
+      if (child instanceof TaskView && !mTaskOverlays.containsKey(child)) {
+        styleTaskView((TaskView) child);
       }
     }
   }
@@ -1259,6 +1275,7 @@ public final class Alch3myRecentsLayoutEngine
       TaskView taskView,
       float w,
       float h,
+      float cameraDist,
       float sheenPhase,
       int distance,
       float compensationX,
@@ -1412,7 +1429,7 @@ public final class Alch3myRecentsLayoutEngine
         rz,
         cardAlpha,
         z * dpToPx(6),
-        RecentsLayoutTransform.cameraDistance(w, h, mDensityDpi),
+        cameraDist,
         originX,
         originY,
         getShadow(elevation),
@@ -1454,6 +1471,15 @@ public final class Alch3myRecentsLayoutEngine
     if (taskView == mEnterAnchor) mEnterAnchor = null;
     if (taskView == mWindowCard || taskView == mReflectionCard) forgetWindow();
     restoreStockCard(taskView);
+  }
+
+  public void onTaskDismissed() {
+    if (!mActive && !mPrepared) return;
+    cancelSettleSpring();
+    resetVelocityTilt();
+    mLastPage = mRecentsView.getCurrentPage();
+    update();
+    mRecentsView.invalidate();
   }
 
   private void startEnterAnimation(TaskView anchor) {
@@ -1540,16 +1566,19 @@ public final class Alch3myRecentsLayoutEngine
 
   private void applyWindowBlur() {
     if (!(mContext instanceof Activity) || mResolvedSpec == null) return;
+    int radius = mResolvedSpec.blurRadius;
+    if (mAppliedBlurRadius == radius) return;
     Window window = ((Activity) mContext).getWindow();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      int radius = mResolvedSpec.blurRadius;
       try {
         if (radius > 0) {
           window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
           window.setBackgroundBlurRadius(radius);
         } else {
           window.setBackgroundBlurRadius(0);
+          window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
         }
+        mAppliedBlurRadius = radius;
       } catch (RuntimeException e) {
         Log.w(TAG, "Window blur unavailable; using the themed scrim fallback", e);
       }
@@ -1558,11 +1587,13 @@ public final class Alch3myRecentsLayoutEngine
 
   private void clearWindowBlur() {
     if (!(mContext instanceof Activity)) return;
+    if (mAppliedBlurRadius == 0) return;
     Window window = ((Activity) mContext).getWindow();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       try {
         window.setBackgroundBlurRadius(0);
         window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+        mAppliedBlurRadius = 0;
       } catch (RuntimeException e) {
         Log.w(TAG, "Could not clear window blur", e);
       }
@@ -1811,6 +1842,9 @@ public final class Alch3myRecentsLayoutEngine
     void update(float depthShade, float rotationX, float rotationY, float sheenPhase, float alpha) {
       float clampedDepth = clamp(depthShade, 0f, 1f);
       int alphaInt = Math.round(clamp(alpha, 0f, 1f) * 255f);
+      if (alphaInt == 0 && mLastAlpha == 0) {
+        return;
+      }
       if (mLastAlpha == alphaInt
           && Math.abs(mDepthShade - clampedDepth) < 0.002f
           && Math.abs(mRotationX - rotationX) < 0.05f
@@ -2235,7 +2269,9 @@ public final class Alch3myRecentsLayoutEngine
 
     @Override
     public void draw(Canvas canvas) {
-      canvas.drawRect(mBounds, mBasePaint);
+      if (mBasePaint.getAlpha() > 0 && !mBounds.isEmpty()) {
+        canvas.drawRect(mBounds, mBasePaint);
+      }
       if (mSpec.aurora && !mBounds.isEmpty()) {
         canvas.drawRect(mBounds, mAccentPaint);
         canvas.drawRect(mBounds, mSecondPaint);

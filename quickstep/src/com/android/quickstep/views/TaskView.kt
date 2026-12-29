@@ -1879,26 +1879,53 @@ constructor(
         sideways: Float,
         reflows: Boolean,
     ) {
+        val wasActive = alch3myTransformActive
         alch3myTransformActive = true
         if (!isBeingDraggedForDismissal && !isBeingDismissed) alch3mySideways = sideways
         alch3myReflows = reflows
+        val txChanged = !wasActive || alch3myTranslationX != translationX
+        val tyChanged = !wasActive || alch3myTranslationY != translationY
+        val scaleChanged = !wasActive || alch3myScaleX != scaleX || alch3myScaleY != scaleY
+        var visualChanged = txChanged || tyChanged || scaleChanged
         alch3myTranslationX = translationX
         alch3myTranslationY = translationY
         alch3myScaleX = scaleX
         alch3myScaleY = scaleY
         alch3myTranslationZ = translationZ
-        alch3myAlpha = alpha
-        this.rotationX = rotationX
-        this.rotationY = rotationY
-        rotation = rotationZ
-        this.translationZ = translationZ + alch3myMenuZ
-        this.elevation = elevation
+        if (!wasActive || alch3myAlpha != alpha) {
+            alch3myAlpha = alpha
+            visualChanged = true
+        }
+        if (this.rotationX != rotationX) {
+            this.rotationX = rotationX
+            visualChanged = true
+        }
+        if (this.rotationY != rotationY) {
+            this.rotationY = rotationY
+            visualChanged = true
+        }
+        if (rotation != rotationZ) {
+            rotation = rotationZ
+            visualChanged = true
+        }
+        val targetZ = translationZ + alch3myMenuZ
+        if (this.translationZ != targetZ) this.translationZ = targetZ
+        if (this.elevation != elevation) this.elevation = elevation
         if (this.cameraDistance != cameraDistance) this.cameraDistance = cameraDistance
-        pivotX = width * pivotXFraction
-        pivotY = height * pivotYFraction
-        applyTranslationX()
-        applyTranslationY()
-        applyScale()
+        val targetPivotX = width * pivotXFraction
+        val targetPivotY = height * pivotYFraction
+        if (pivotX != targetPivotX) {
+            pivotX = targetPivotX
+            visualChanged = true
+        }
+        if (pivotY != targetPivotY) {
+            pivotY = targetPivotY
+            visualChanged = true
+        }
+        if (txChanged) applyTranslationX(notifyReflection = false)
+        if (tyChanged) applyTranslationY(notifyReflection = false)
+        if (scaleChanged) applyScale(notifyReflection = false)
+        if (visualChanged) invalidateAlch3myReflection()
         if (alch3myCornerRadius != null && alch3myStockMargins == null) updateFullscreenParams()
     }
 
@@ -1999,27 +2026,30 @@ constructor(
         if (alch3myReflectionEnabled) recentsView?.invalidate()
     }
 
-    private fun applyScale() {
+    private fun applyScale(notifyReflection: Boolean = true) {
         val nativeScale =
             persistentScale *
                 dismissScale *
                 animateToIconScale *
                 Utilities.mapRange(modalness, 1f, modalScale)
-        scaleX = nativeScale * alch3myScaleX
-        scaleY = nativeScale * alch3myScaleY
-        invalidateAlch3myReflection()
+        val targetScaleX = nativeScale * alch3myScaleX
+        val targetScaleY = nativeScale * alch3myScaleY
+        if (scaleX != targetScaleX) scaleX = targetScaleX
+        if (scaleY != targetScaleY) scaleY = targetScaleY
+        if (notifyReflection) invalidateAlch3myReflection()
         if (alch3myCornerRadius == null) updateFullscreenParams()
     }
 
-    private fun applyTranslationX() {
+    private fun applyTranslationX(notifyReflection: Boolean = true) {
         if (alch3myTransformActive) {
-            translationX =
+            val targetX =
                 (if (alch3myReflows) 0f else dismissTranslationX) -
                     dismissTranslationY * alch3mySideways +
                     splitSelectTranslationX +
                     animateToIconTranslationX +
                     alch3myTranslationX
-            invalidateAlch3myReflection()
+            if (translationX != targetX) translationX = targetX
+            if (notifyReflection) invalidateAlch3myReflection()
             return
         }
         translationX =
@@ -2032,14 +2062,15 @@ constructor(
                 animateToIconTranslationX
     }
 
-    private fun applyTranslationY() {
+    private fun applyTranslationY(notifyReflection: Boolean = true) {
         if (alch3myTransformActive) {
-            translationY =
+            val targetY =
                 (if (alch3mySideways != 0f) 0f else dismissTranslationY) +
                     splitSelectTranslationY +
                     animateToIconTranslationY +
                     alch3myTranslationY
-            invalidateAlch3myReflection()
+            if (translationY != targetY) translationY = targetY
+            if (notifyReflection) invalidateAlch3myReflection()
             return
         }
         translationY =
