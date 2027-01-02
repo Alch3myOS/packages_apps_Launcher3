@@ -92,9 +92,10 @@ public class IconResolverMasked implements IconResolver {
             return new BitmapDrawable(mContext.getResources(), iconBm);
         } catch (PackageManager.NameNotFoundException | Resources.NotFoundException e) {
             e.printStackTrace();
+        } finally {
+            li.recycle();
         }
 
-        li.recycle();
         return icon;
     }
 
